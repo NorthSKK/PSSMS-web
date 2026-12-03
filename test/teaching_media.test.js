@@ -25,8 +25,8 @@ function get(path) {
   });
 }
 
-test('all four lessons open as isolated HTML without accessing application credentials', async () => {
-  for (const slug of ['equilibrium', 'sound', 'electromagnetic-waves', 'air']) {
+test('all lessons open as isolated HTML without accessing application credentials', async () => {
+  for (const slug of ['equilibrium', 'sound', 'electromagnetic-waves', 'air', 'atomic-physics']) {
     const res = await get('/teaching-media/' + slug);
     assert.equal(res.status, 200);
     assert.match(res.headers['content-type'], /text\/html/);
