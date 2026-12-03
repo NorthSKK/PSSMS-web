@@ -2330,6 +2330,10 @@ test/
 ⚠️ **รันด้วย `TZ=UTC npm test` อย่างน้อยหนึ่งรอบก่อน push** — production บน Railway
 รันเป็น UTC ส่วนเครื่อง dev เป็นเวลาไทย บั๊กวันที่จะผ่านบนเครื่องแล้วไปพังบน production
 
+**CI:** `.github/workflows/test.yml` รัน `npm test` ทุก PR และทุก push ขึ้น `main`/`production`
+สองรอบ (`Asia/Bangkok` + `UTC`) บน Postgres 16 เปล่า → `node db/migrate.js` สร้างจาก
+`schema.sql` ก่อน seed · เทสแดงใน CI = อย่า merge ขึ้น `production`
+
 ### กติกา
 
 - **`npm test` reseed dev DB ทุกครั้ง** (`pretest` → `db/seed-dev.js`) — ข้อมูลที่กดเทสมือไว้บนหน้าเว็บหายหมด

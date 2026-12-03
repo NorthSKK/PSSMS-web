@@ -9,6 +9,8 @@ function scores() {
   const ctx = { module: { exports: {} }, require(name) {
     if (name === '../lib/db') return { query, pool: { connect: async () => ({ query, release() {} }) } };
     if (name === '../lib/permissions') return { resolveTeacherId: () => 'teacher1', verifyTeacherOwnsSubject: async () => {} };
+    if (name === '../lib/cache') return { get() {}, set() {}, del() {}, delPrefix() {} };
+    if (name === '../lib/studentRoster') return require('../lib/studentRoster');
     throw Error(name);
   }};
   vm.runInNewContext(fs.readFileSync('functions/scores.js', 'utf8'), ctx);
