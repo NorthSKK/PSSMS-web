@@ -8,6 +8,7 @@
 | เสียง | https://pw.pssms.app/teaching-media/sound |
 | คลื่นแม่เหล็กไฟฟ้า | https://pw.pssms.app/teaching-media/electromagnetic-waves |
 | อากาศ (วิทยาศาสตร์กายภาพ บทที่ 1) | https://pw.pssms.app/teaching-media/air |
+| ฟิสิกส์อะตอม (บทที่ 19) | https://pw.pssms.app/teaching-media/atomic-physics |
 
 แต่ละไฟล์เป็น HTML สำเร็จรูป รวม CSS/JavaScript ไม่มี dependency ภายนอก ไม่ต้องใช้ Vercel
 หรือเซิร์ฟเวอร์ localhost. ไม่มีการเปลี่ยนระบบอัปโหลด: ยังไม่รับ HTML ที่ผู้ใช้ส่งเข้ามาเอง.
@@ -49,7 +50,7 @@ node scripts/import-pw-physics-media.js --apply  # เพิ่มการ์�
 node --test test/teaching_media.test.js test/physics_media_import.test.js
 ```
 
-HTTP tests ตรวจทั้งสี่บท/CSP/404/traversal; import tests ตรวจ school guard, dry-run,
+HTTP tests ตรวจทุกบท/CSP/404/traversal; import tests ตรวจ school guard, dry-run,
 owner/visibility และการรันซ้ำโดยไม่แตะฐานข้อมูลจริง.
 ตรวจในเบราว์เซอร์เพิ่ม: ปรับตัวควบคุม ทำแบบทดสอบ หมุนภาพสามมิติ และกดฟังเสียง
 โดยไม่มี script errors หรือ network requests ภายนอก.
