@@ -1,0 +1,39 @@
+name: test
+
+on:
+  push:
+    branches: [main, production]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: ['Asia/Bangkok', 'UTC']   # production on Railway runs as UTC
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pssms
+          POSTGRES_PASSWORD: pssms
+          POSTGRES_DB: pssms_dev
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pssms" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://pssms:pssms@localhost:5432/pssms_dev
+      JWT_SECRET: ci_only_jwt_secret_not_used_anywhere_else
+      STORAGE_DRIVER: disk
+      MEDIA_STORAGE_DIR: ${{ github.workspace }}/.ci-media
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # `node --test "test/**/*.test.js"` needs Node ≥21 to expand the glob
+          cache: npm
+      - run: npm ci
+      - run: node db/migrate.js    # empty DB → schema.sql + baseline
+      - run: npm test
