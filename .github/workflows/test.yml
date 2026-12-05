@@ -35,5 +35,7 @@ jobs:
           node-version: 22   # `node --test "test/**/*.test.js"` needs Node ≥21 to expand the glob
           cache: npm
       - run: npm ci
+      # test/school_archive.test.js สร้าง Postgres ชั่วคราวเองด้วย initdb — เครื่อง CI มีติดมาแต่ไม่อยู่ใน PATH
+      - run: ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: node db/migrate.js    # empty DB → schema.sql + baseline
       - run: npm test

@@ -1751,6 +1751,28 @@ completeness gate อยู่แล้ว แถวว่างกลางเ�
   ไม่ลง `sharp` ที่ Railway · ⚠️ **PNG ต้อง export กลับเป็น PNG** — `toBlob('image/jpeg')`
   จะทำให้พื้นโปร่งใสกลายเป็นพื้นดำทั้งใบ
 
+### เครื่องสำรอง/กู้คืนโรงเรียน — `tools/school-archive/`
+
+image ที่ `pssms-ops` (repo `pssms-site`) สร้างเป็น service ชั่วคราวใน Railway project ของ
+โรงเรียนตอน **ยุติให้บริการ** แล้วลบทิ้งพร้อม project · ไม่ใช่ส่วนของแอป ไม่ถูก require จาก `server.js`
+
+| `ARCHIVE_MODE` | ทำอะไร |
+|---|---|
+| `backup` | ยืนยันว่าเว็บโรงเรียนหยุดเขียนด้วย freeze id ของงานนี้ (`/api/service-status`) → ตั้ง DB อ่านอย่างเดียว → `pg_dump` + ไฟล์แนบทุกใบ เข้ารหัส AES-GCM ขึ้น R2 → โหลดกลับมากู้ลง Postgres ชั่วคราวเทียบจำนวนแถวทุกตาราง → เขียน manifest ที่เซ็น HMAC แล้วรายงาน `verified` |
+| `restore` | ฐานปลายทางต้องว่าง · กู้ DB + ไฟล์แนบลงที่ใหม่ ตรวจ checksum ทุกใบ แล้วรายงาน `restored` |
+| `unfreeze` | ล้างค่าอ่านอย่างเดียวของ DB (ใช้ตอน "เปิดโรงเรียน" หลังมีชุดสำรองแล้ว) |
+
+- รายงานความคืบหน้าไปที่ `POST /api/service-jobs/<job>/report` ของเว็บขายเท่านั้น
+  (`ARCHIVE_CALLBACK_ORIGIN` ค่าเริ่มต้น `https://pssms.app`) · ข้อความ error ผ่าน allowlist
+  ไม่ส่ง stderr ของ pg ออกไปเพราะอาจมีข้อมูลนักเรียน
+- ⚠️ **รูปแบบไฟล์ (`PSSMSA1\n` + iv + ciphertext + tag, AAD = `slug\nobjectKey`) และ manifest
+  ถูกอ่านซ้ำโดย `src/ops/archiveCrypto.js` ของ pssms-site** ก่อนอนุญาตให้ลบ Railway
+  แก้ฝั่งเดียว = ops ปฏิเสธชุดสำรองทุกชุด (หรือแย่กว่านั้นคือยอมรับชุดที่ตรวจไม่ได้)
+- image สร้างจาก `.github/workflows/archive-runner-rehearsal.yml` ทุก push ขึ้น `main` ที่แตะโฟลเดอร์นี้
+  ops ใช้ผ่าน **digest** (`ARCHIVE_RUNNER_IMAGE`) จึงไม่เปลี่ยนเครื่องที่ใช้อยู่จนกว่าจะตั้ง digest ใหม่เอง
+- เทส `test/school_archive.test.js` สร้าง Postgres ชั่วคราวด้วย `initdb` (ข้ามเมื่อรันเป็น root
+  หรือไม่มี initdb ใน PATH) R2/เว็บโรงเรียนเป็นของปลอม · ส่วนที่ยังไม่มีเทสครอบ: `store.cjs` กับ R2 จริง
+
 ### แจ้งปัญหา — `functions/problemReports.js`
 
 ครูกดแจ้งปัญหาจากในแอป แล้วคำแจ้งวิ่งไป**หลังบ้านกลางของผู้ขาย** ไม่ได้อยู่ที่โรงเรียน
@@ -2321,6 +2343,7 @@ test/
 ├── sarabun.test.js      สิทธิ์ทะเบียนสารบรรณ + ไฟล์แนบ
 ├── problem_reports.test.js  แจ้งปัญหา — สิทธิ์แนบไฟล์ + ปลายทางล่มต้องไม่พังทั้งคำขอ
 ├── dev_lock.test.js     ตัวกันสอง process แตะ DB dev พร้อมกัน
+├── school_archive.test.js  เครื่องสำรอง/กู้คืนโรงเรียน — Postgres ชั่วคราวของตัวเอง สำรอง→กู้คืนครบวง
 ├── manual.test.js       หน้าคู่มือ /manual — ตัวเรนเดอร์ markdown + คู่มือจริงต้องไม่มี
 │                        markdown หลุดออกมาเป็นข้อความ และต้องไม่มีค่า env/คีย์/คำสั่ง
 ├── migrate.test.js      schema.sql ต้องตรงกับ db/migrations/
