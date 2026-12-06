@@ -1768,6 +1768,12 @@ image ที่ `pssms-ops` (repo `pssms-site`) สร้างเป็น serv
 - ⚠️ **รูปแบบไฟล์ (`PSSMSA1\n` + iv + ciphertext + tag, AAD = `slug\nobjectKey`) และ manifest
   ถูกอ่านซ้ำโดย `src/ops/archiveCrypto.js` ของ pssms-site** ก่อนอนุญาตให้ลบ Railway
   แก้ฝั่งเดียว = ops ปฏิเสธชุดสำรองทุกชุด (หรือแย่กว่านั้นคือยอมรับชุดที่ตรวจไม่ได้)
+- ⚠️ **เครื่องสำรองของงานเดียวกันอาจถูก Railway เปิดซ้อนหลายตัว** (สร้าง service + ตั้ง env + redeploy
+  ตกในวินาทีเดียวกัน) — เคยเกิดจริงกับโรงเรียนทดสอบ: ตัวที่สองเขียน `database.dump.enc` ทับหลังตัวแรก
+  เซ็น manifest แล้ว ชุดสำรองกู้คืนไม่ได้ทั้งที่ Railway ถูกลบไปแล้ว · กันไว้สองชั้น: ตัวแรกจอง
+  `<prefix>/locks/<mode>-<job>-<ARCHIVE_ATTEMPT>.json` แบบเขียนครั้งเดียว ตัวที่ช้ากว่าออกเงียบ ๆ
+  ไม่รายงานอะไร · และ PUT ทุกไฟล์ใช้ `If-None-Match: *` เขียนทับของเดิมไม่ได้ ·
+  `ARCHIVE_ATTEMPT` ต้องใหม่ทุกครั้งที่ ops สั่งรัน ไม่งั้นงานที่สั่งรันซ้ำจะติดล็อกของรอบก่อน
 - image สร้างจาก `.github/workflows/archive-runner-rehearsal.yml` ทุก push ขึ้น `main` ที่แตะโฟลเดอร์นี้
   ops ใช้ผ่าน **digest** (`ARCHIVE_RUNNER_IMAGE`) จึงไม่เปลี่ยนเครื่องที่ใช้อยู่จนกว่าจะตั้ง digest ใหม่เอง
 - เทส `test/school_archive.test.js` สร้าง Postgres ชั่วคราวด้วย `initdb` (ข้ามเมื่อรันเป็น root

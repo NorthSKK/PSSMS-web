@@ -86,9 +86,10 @@ function settings(env) {
     throw new Error('Invalid callback destination');
   }
   if (!/^[a-zA-Z0-9_-]{32,256}$/.test(env.ARCHIVE_JOB_TOKEN || '')) throw new Error('Invalid callback token');
+  if (env.ARCHIVE_ATTEMPT !== undefined && !/^[a-zA-Z0-9_-]{8,80}$/.test(env.ARCHIVE_ATTEMPT)) throw new Error('Invalid archive attempt');
   const key = archiveKey(env.ARCHIVE_KEY_BASE64);
   return { slug:env.ARCHIVE_SLUG, jobId:env.ARCHIVE_JOB_ID, prefix:env.ARCHIVE_PREFIX,
-    mode:env.ARCHIVE_MODE, key, callback:callback.href, token:env.ARCHIVE_JOB_TOKEN };
+    mode:env.ARCHIVE_MODE, key, callback:callback.href, token:env.ARCHIVE_JOB_TOKEN, attempt:env.ARCHIVE_ATTEMPT || '' };
 }
 async function run(env = process.env, dependencies = {}) {
   const s = settings(env);
@@ -142,6 +143,19 @@ async function run(env = process.env, dependencies = {}) {
     return state;
   }
   try {
+    // Railway can start more than one deployment of the runner for a single
+    // start (service create + variables + redeploy land within a second). A
+    // second backup run once overwrote database.dump.enc 8 s after the first
+    // run had signed the manifest, so the archive no longer matched its
+    // checksum and restore failed after Railway was deleted. Claim the job
+    // first with a write-once object; a duplicate exits without touching the
+    // database, the archive or the job's reports.
+    const lockKey = `${s.prefix}/locks/${s.mode}-${s.jobId}${s.attempt ? '-'+s.attempt : ''}.json`;
+    try { await archive.putJson(lockKey,{ mode:s.mode,job_id:s.jobId,attempt:s.attempt,claimed_at:new Date().toISOString() }); }
+    catch (err) {
+      if (/\(412\)/.test(String(err?.message))) throw Object.assign(new Error('Archive job already claimed by another runner'),{ duplicate:true });
+      throw err;
+    }
     if (s.mode === 'unfreeze') {
       const client = await connect(env.DATABASE_URL);
       try { const db = await client.query('SELECT current_database() AS name');
@@ -240,6 +254,9 @@ async function run(env = process.env, dependencies = {}) {
     await report('restored','restore-complete',{ manifest_key:s.prefix+'/manifest.json',bytes:manifest.total_bytes,
       db_sha256:manifest.database.sha256,files_count:manifest.files_count,verified_at:new Date().toISOString() });
   } catch (err) {
+    // A duplicate runner must stay silent: the runner that holds the claim owns
+    // the job's reports, and a late "failed" from here would contradict it.
+    if (err?.duplicate) { console.error('[school-archive]',err.message); return { duplicate:true }; }
     // Report only fixed, sanitized diagnostics; never forward tool output/URLs.
     const allowed = /^(Source |School |Archive |Restore |Restored |Cannot |Invalid |Live |Media |R2 |pg_dump |pg_restore |initdb |pg_ctl )/;
     const message = allowed.test(err.message) ? err.message.slice(0,180) : 'Archive operation failed; inspect the isolated runner';
