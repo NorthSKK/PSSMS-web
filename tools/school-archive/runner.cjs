@@ -39,6 +39,35 @@ async function connect(url) {
     ssl:e.PGSSLMODE==='require' ? { rejectUnauthorized:false }:false });
   await client.connect(); return client;
 }
+// pg_restore from the image's newer client writes settings an older server
+// rejects (PostgreSQL 17+ emits `SET transaction_timeout = 0;`, which a
+// Railway PostgreSQL 16 target refuses, aborting the whole restore). Render the
+// archive to SQL, drop only settings the target does not know, then load it in
+// one transaction. The backup rehearsal uses this same path so it tests what a
+// real restore will run.
+const VERSION_SPECIFIC_SETTINGS = ['transaction_timeout'];
+function stripUnsupportedSettings(sql, serverVersionNum) {
+  const drop = serverVersionNum < 170000 ? VERSION_SPECIFIC_SETTINGS : [];
+  if (!drop.length) return sql;
+  // Only the session header pg_restore writes before the first object is
+  // touched, so table data that happens to contain the same text is kept.
+  const body = sql.search(/^(CREATE|COPY|ALTER|SELECT|COMMENT) /m);
+  const head = body < 0 ? sql : sql.slice(0, body);
+  const pattern = new RegExp(`^SET (${drop.join('|')}) = [^;\\n]*;$`, 'gm');
+  return head.replace(pattern, '') + (body < 0 ? '' : sql.slice(body));
+}
+async function restoreDump(dump, url, work) {
+  const client = await connect(url);
+  let version;
+  try { version = Number((await client.query('SHOW server_version_num')).rows[0].server_version_num); }
+  finally { await client.end(); }
+  const sqlPath = path.join(work, `restore-${crypto.randomBytes(6).toString('hex')}.sql`);
+  try {
+    await command('pg_restore',['--no-owner','--no-privileges','--file',sqlPath,dump]);
+    await fs.writeFile(sqlPath, stripUnsupportedSettings(await fs.readFile(sqlPath,'utf8'), version));
+    await command('psql',['-X','--quiet','-v','ON_ERROR_STOP=1','--single-transaction','--file',sqlPath],pgEnv(url));
+  } finally { await fs.rm(sqlPath,{force:true}); }
+}
 async function tableCounts(client) {
   const { rows } = await client.query(`SELECT n.nspname AS schema, c.relname AS name
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -211,7 +240,7 @@ async function run(env = process.env, dependencies = {}) {
       const saved = JSON.parse(await fs.readFile(downloadedConfig,'utf8'));
       await report('running','restore-test');
       await isolatedDatabase(work,async url=> {
-        await command('pg_restore',['--exit-on-error','--single-transaction','--no-owner','--no-privileges','--dbname','postgres',downloadedDump],pgEnv(url));
+        await restoreDump(downloadedDump,url,work);
         const restored = await connect(url);
         try { if (JSON.stringify(await tableCounts(restored)) !== JSON.stringify(saved.table_counts)) throw new Error('Restore verification counts differ'); }
         finally { await restored.end(); }
@@ -236,7 +265,7 @@ async function run(env = process.env, dependencies = {}) {
     finally { await destination.end(); }
     const dump = await retrieve(manifest.database);
     await report('running','restore-database');
-    await command('pg_restore',['--exit-on-error','--single-transaction','--no-owner','--no-privileges','--dbname',pgEnv(env.DATABASE_URL).PGDATABASE,dump],pgEnv(env.DATABASE_URL));
+    await restoreDump(dump,env.DATABASE_URL,work);
     const restored = await connect(env.DATABASE_URL);
     try { if (JSON.stringify(await tableCounts(restored)) !== JSON.stringify(saved.table_counts)) throw new Error('Restored database counts differ'); }
     finally { await restored.end(); }
@@ -258,11 +287,11 @@ async function run(env = process.env, dependencies = {}) {
     // the job's reports, and a late "failed" from here would contradict it.
     if (err?.duplicate) { console.error('[school-archive]',err.message); return { duplicate:true }; }
     // Report only fixed, sanitized diagnostics; never forward tool output/URLs.
-    const allowed = /^(Source |School |Archive |Restore |Restored |Cannot |Invalid |Live |Media |R2 |pg_dump |pg_restore |initdb |pg_ctl )/;
+    const allowed = /^(Source |School |Archive |Restore |Restored |Cannot |Invalid |Live |Media |R2 |pg_dump |pg_restore |psql |initdb |pg_ctl )/;
     const message = allowed.test(err.message) ? err.message.slice(0,180) : 'Archive operation failed; inspect the isolated runner';
     await report('failed','failed',{error:message}).catch(()=>{});
     throw new Error(message);
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
 if (require.main === module) run().catch(err=>{ console.error('[school-archive]',err.message); process.exitCode=1; });
-module.exports = { run, settings, tableCounts, pgEnv, command };
+module.exports = { run, settings, tableCounts, pgEnv, command, stripUnsupportedSettings };

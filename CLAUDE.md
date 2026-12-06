@@ -1774,6 +1774,10 @@ image ที่ `pssms-ops` (repo `pssms-site`) สร้างเป็น serv
   `<prefix>/locks/<mode>-<job>-<ARCHIVE_ATTEMPT>.json` แบบเขียนครั้งเดียว ตัวที่ช้ากว่าออกเงียบ ๆ
   ไม่รายงานอะไร · และ PUT ทุกไฟล์ใช้ `If-None-Match: *` เขียนทับของเดิมไม่ได้ ·
   `ARCHIVE_ATTEMPT` ต้องใหม่ทุกครั้งที่ ops สั่งรัน ไม่งั้นงานที่สั่งรันซ้ำจะติดล็อกของรอบก่อน
+- ⚠️ **image ใช้ client PostgreSQL 18 แต่ Postgres ของ Railway เป็นรุ่น 16** — `pg_restore` รุ่นใหม่ใส่
+  `SET transaction_timeout = 0;` ซึ่งรุ่น 16 ไม่รู้จัก แล้วกู้คืนล้มทั้งชุด (เกิดจริงกับโรงเรียนทดสอบ)
+  ทั้งตอนทดลองกู้คืนและกู้คืนจริงจึงผ่าน `restoreDump()`: แปลงเป็น SQL → ตัดค่าที่ปลายทางไม่รู้จัก
+  เฉพาะส่วนหัว (`stripUnsupportedSettings` ดูจาก `server_version_num`) → `psql --single-transaction`
 - image สร้างจาก `.github/workflows/archive-runner-rehearsal.yml` ทุก push ขึ้น `main` ที่แตะโฟลเดอร์นี้
   ops ใช้ผ่าน **digest** (`ARCHIVE_RUNNER_IMAGE`) จึงไม่เปลี่ยนเครื่องที่ใช้อยู่จนกว่าจะตั้ง digest ใหม่เอง
 - เทส `test/school_archive.test.js` สร้าง Postgres ชั่วคราวด้วย `initdb` (ข้ามเมื่อรันเป็น root

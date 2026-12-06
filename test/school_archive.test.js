@@ -16,7 +16,7 @@ const { execFileSync } = require('node:child_process');
 const { Client } = require('pg');
 
 const runnerPath = path.join(__dirname, '..', 'tools', 'school-archive');
-const { run, settings } = require(path.join(runnerPath, 'runner.cjs'));
+const { run, settings, stripUnsupportedSettings } = require(path.join(runnerPath, 'runner.cjs'));
 const format = require(path.join(runnerPath, 'format.cjs'));
 
 const SLUG = 'testschool';
@@ -157,6 +157,31 @@ describe('format: เข้ารหัสไฟล์และลายเซ�
     assert.throws(() => format.verifyManifest(format.signManifest({ ...payload, total_bytes: 99 }, key), key, SLUG, payload.prefix), /size/);
     assert.throws(() => format.verifyManifest(format.signManifest({ ...payload, files: [item('../x', 1)], total_bytes: 13 }, key), key, SLUG, payload.prefix), /item/);
     assert.throws(() => format.verifyManifest(signed, format.archiveKey(crypto.randomBytes(32).toString('base64')), SLUG, payload.prefix), /authentication/);
+  });
+});
+
+describe('กู้คืนลง PostgreSQL ที่เก่ากว่าเครื่องสำรอง', () => {
+  // เครื่องสำรองใช้ client รุ่น 18 ซึ่งใส่ SET transaction_timeout ลงในชุดคำสั่งกู้คืน
+  // แต่ Postgres ของ Railway เป็นรุ่น 16 ที่ไม่รู้จักค่านี้ เคยทำให้กู้คืนโรงเรียนทดสอบล้มทั้งชุด
+  const sql = 'SET statement_timeout = 0;\nSET transaction_timeout = 0;\nSET lock_timeout = 0;\nCREATE TABLE t (a int);\n';
+
+  test('ปลายทางรุ่น 16 ตัดเฉพาะ transaction_timeout ทิ้ง', () => {
+    const out = stripUnsupportedSettings(sql, 160016);
+    assert.doesNotMatch(out, /transaction_timeout/);
+    assert.match(out, /SET statement_timeout = 0;/);
+    assert.match(out, /SET lock_timeout = 0;/);
+    assert.match(out, /CREATE TABLE t \(a int\);/);
+  });
+
+  test('ปลายทางรุ่น 17 ขึ้นไปไม่แตะอะไรเลย', () => {
+    assert.equal(stripUnsupportedSettings(sql, 170000), sql);
+    assert.equal(stripUnsupportedSettings(sql, 180001), sql);
+  });
+
+  test('ตัดเฉพาะส่วนหัวก่อนวัตถุแรก ข้อมูลในตารางที่บังเอิญตรงกันไม่โดนตัด', () => {
+    const data = "SET transaction_timeout = 0;\nCOPY t (a) FROM stdin;\nSET transaction_timeout = 0;\n\\.\n";
+    assert.equal(stripUnsupportedSettings(data, 160016),
+      "\nCOPY t (a) FROM stdin;\nSET transaction_timeout = 0;\n\\.\n");
   });
 });
 
