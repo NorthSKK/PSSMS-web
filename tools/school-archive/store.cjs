@@ -66,7 +66,7 @@ function store(config, fetchImpl = fetch) {
       const partSize = 16 * 1024 * 1024;
       if (size <= partSize) {
         const response = await request(key, { method:'PUT', body:await fsp.readFile(file),
-          headers:{ 'Content-Type':'application/octet-stream', 'x-amz-storage-class':'STANDARD' } });
+          headers:{ 'Content-Type':'application/octet-stream', 'x-amz-storage-class':'STANDARD', 'If-None-Match':'*' } });
         await response.body?.cancel(); return;
       }
       const started = await request(key, { method:'POST', headers:{ 'x-amz-storage-class':'STANDARD' } }, { uploads:'' });
@@ -91,12 +91,14 @@ function store(config, fetchImpl = fetch) {
         throw err;
       } finally { await handle.close(); }
     },
+    // Single-request PUTs are write-once (If-None-Match: *): an archive that
+    // was verified must never be replaced afterwards, not even by the same job.
     // Database dumps are verified byte-for-byte immediately after upload. Use
     // one request for them so a provider multipart reassembly cannot alter a
     // pg_dump archive; media objects continue to use bounded multipart upload.
     async putSingle(key, file) {
       const response = await request(key, { method:'PUT', body:await fsp.readFile(file),
-        headers:{ 'Content-Type':'application/octet-stream', 'x-amz-storage-class':'STANDARD' } });
+        headers:{ 'Content-Type':'application/octet-stream', 'x-amz-storage-class':'STANDARD', 'If-None-Match':'*' } });
       await response.body?.cancel();
     },
   };

@@ -54,8 +54,15 @@ function memoryStore(initial = {}) {
       if (objects.has(key)) throw new Error('R2 request failed (412)');
       objects.set(key, Buffer.from(JSON.stringify(value)));
     },
-    async put(key, file) { objects.set(key, await fs.readFile(file)); },
-    async putSingle(key, file) { objects.set(key, await fs.readFile(file)); },
+    // R2 จริงตั้ง If-None-Match: * ทุก PUT (store.cjs) — ของปลอมต้องเขียนทับไม่ได้เหมือนกัน
+    async put(key, file) {
+      if (objects.has(key)) throw new Error('R2 request failed (412)');
+      objects.set(key, await fs.readFile(file));
+    },
+    async putSingle(key, file) {
+      if (objects.has(key)) throw new Error('R2 request failed (412)');
+      objects.set(key, await fs.readFile(file));
+    },
   };
 }
 
@@ -251,6 +258,50 @@ describe('สำรอง → ทดลองกู้คืน → กู้ค
     const [{ ro }] = await sql('school', `SELECT current_setting('default_transaction_read_only') AS ro`);
     assert.equal(ro, 'on');
     await assert.rejects(sql('school', `INSERT INTO users VALUES ('x','x','x')`), /read-only/);
+  });
+
+  // เจอจริงกับโรงเรียนทดสอบ zztest1205 (6 ธ.ค. 2569): Railway เปิดเครื่องสำรองของงานเดียวกัน
+  // ซ้อนกัน 2 ตัว ตัวที่สองเขียน database.dump.enc ทับ 8 วินาทีหลังตัวแรกเซ็นรายการสำรองแล้ว
+  // ชุดสำรองจึงไม่ตรง checksum ตอนกู้คืน — ทั้งที่ Railway ถูกลบไปแล้ว
+  test('เครื่องสำรองของงานเดียวกันรันซ้อน 2 ตัว: ตัวเดียวทำงาน อีกตัวออกเงียบ ๆ ชุดสำรองไม่ถูกเขียนทับ', async () => {
+    const jobId = crypto.randomUUID();
+    const store = memoryStore();
+    const net = fakeNet(() => ({ readonly: true, freezeId: jobId, version: 'dup' }));
+    const env = baseEnv(jobId, { DATABASE_URL: url('school'), ARCHIVE_ATTEMPT: 'attempt-0001' });
+    const results = await Promise.all([
+      run(env, { fetch: net.fetchImpl, archive: store, source: media() }),
+      run(env, { fetch: net.fetchImpl, archive: store, source: media() }),
+    ]);
+    const dup = results.filter(r => r && r.duplicate);
+    const made = results.filter(r => r && !r.duplicate);
+    assert.equal(dup.length, 1, 'ต้องมีตัวที่ถอยออกหนึ่งตัว');
+    assert.equal(made.length, 1);
+    const bodies = net.reports.map(r => r.body);
+    assert.ok(!bodies.some(b => b.status === 'failed'), 'ตัวที่ถอยต้องไม่รายงาน failed');
+    assert.deepEqual(bodies.map(b => b.sequence), bodies.map((_, i) => i + 1));
+    assert.equal(bodies.at(-1).status, 'verified');
+    // ชุดที่เก็บอยู่ต้องถอดแล้วตรงกับรายการสำรองที่เซ็นไว้
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'archive-dup-'));
+    try {
+      const enc = path.join(dir, 'd.enc'), out = path.join(dir, 'd.dump');
+      await fs.writeFile(enc, store.objects.get(made[0].database.key));
+      await format.decryptFile(enc, out, format.archiveKey(KEY), SLUG, made[0].database.key, made[0].database);
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+
+  test('รอบใหม่ของงานเดิม (ARCHIVE_ATTEMPT ใหม่) ไม่ถูกล็อกของรอบก่อนกันไว้', async () => {
+    const jobId = crypto.randomUUID();
+    const store = memoryStore();
+    const net = fakeNet(() => ({}));
+    const env = attempt => baseEnv(jobId, { ARCHIVE_MODE: 'unfreeze', DATABASE_URL: url('notempty'), ARCHIVE_ATTEMPT: attempt });
+    await run(env('attempt-0001'), { fetch: net.fetchImpl, archive: store });
+    assert.deepEqual(await run(env('attempt-0001'), { fetch: net.fetchImpl, archive: store }), { duplicate: true });
+    await run(env('attempt-0002'), { fetch: net.fetchImpl, archive: store });
+    assert.equal(net.reports.filter(r => r.body.status === 'restored').length, 2);
+  });
+
+  test('ARCHIVE_ATTEMPT ผิดรูป = ปฏิเสธ', () => {
+    assert.throws(() => settings(baseEnv(crypto.randomUUID(), { ARCHIVE_ATTEMPT: 'x/../y' })), /attempt/);
   });
 
   test('ตั้งค่าแอปที่ต้องพาไปตอนกู้คืนอยู่ในชุดสำรอง (ถอดด้วยกุญแจของงาน)', async () => {
