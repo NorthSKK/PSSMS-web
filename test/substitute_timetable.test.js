@@ -3,22 +3,22 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { ok, denied, stop } = require('./helpers/api');
 const { TERM, YEAR, PHYSICS, M6_STUDENTS } = require('./helpers/fixtures');
+const { schoolToday, schoolDayIndex } = require('../lib/schoolDate');
 
 after(stop);
 
 // db/seed-dev.js ผูกคาบสอนแทนกับสัปดาห์ปัจจุบัน: day 0 = วันนี้,
 // teacher2 สอนแทน teacher1 วิชา ว30205 ม.6/1 คาบ 2 และ 6
-const TODAY = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-})();
+// วันตามเวลาโรงเรียน ไม่ใช่ TZ ของ process — CI รอบ TZ=UTC ช่วง 17:00–24:00 UTC เคยแดง
+// เพราะเทสคิด "วันนี้" เป็นเมื่อวานของแอป
+const TODAY = schoolToday();
 const SUB_PERIOD = '2';
 
 // ⚠️ `db/seed-dev.js` วาง "day 0" ด้วย `weekdayOffset()` ซึ่ง**ข้ามเสาร์-อาทิตย์**
 // (ตารางสอนมีแค่จันทร์-ศุกร์ คาบสอนแทนวันหยุดจึงไม่มีความหมาย)
 // เทสที่พึ่ง "คาบสอนแทนของวันนี้" จึงรันได้เฉพาะวันทำการ — ไม่ใช่เทสเปราะ
 // แต่เป็นข้อเท็จจริงของข้อมูล เคยพังทุกเสาร์-อาทิตย์โดยไม่มีใครรู้ว่าเพราะอะไร
-const WEEKEND = [0, 6].includes(new Date().getDay()) && 'วันหยุด — seed ไม่วางคาบสอนแทน';
+const WEEKEND = [0, 6].includes(schoolDayIndex(TODAY)) && 'วันหยุด — seed ไม่วางคาบสอนแทน';
 
 test('ตารางวันนี้ของครูสอนแทน มีคาบสอนแทนรวมอยู่ด้วย', { skip: WEEKEND }, async () => {
   const rows = await ok('getTeacherTimetableWithStatus', ['teacher2'], 'teacher2');
