@@ -12,6 +12,13 @@ const { isDemoDatabase } = require('../lib/instance');
 const { isAdmin } = require('../lib/permissions');
 
 module.exports = async function getLicenseStatus(_args, user) {
+  // พักการใช้งาน (ปุ่ม "พักการใช้งาน" ฝั่งผู้ให้บริการ) — อ่านอย่างเดียวเหมือนตอนสำรอง แต่ย้อนกลับได้
+  // ถ้ากำลังสำรองเพื่อปิด (มี freeze id) ข้อความสำรองสำคัญกว่า
+  if (process.env.PSSMS_SERVICE_READONLY === '1' && process.env.PSSMS_SERVICE_SUSPENDED === '1'
+      && !process.env.PSSMS_ARCHIVE_FREEZE_ID) {
+    return { show: true, state: 'locked',
+      text: 'ระบบพักการใช้งานชั่วคราว อ่าน พิมพ์ และส่งออกข้อมูลได้ แต่บันทึกข้อมูลใหม่ไม่ได้ ติดต่อผู้ดูแลเพื่อเปิดใช้งานต่อ' };
+  }
   if (process.env.PSSMS_SERVICE_READONLY === '1') {
     return { show: true, state: 'locked',
       text: 'ระบบอยู่ระหว่างเก็บสำรองเพื่อปิดบริการ อ่าน พิมพ์ และส่งออกข้อมูลได้ แต่บันทึกข้อมูลใหม่ไม่ได้ ติดต่อผู้ดูแลหากต้องการกลับมาใช้งาน' };

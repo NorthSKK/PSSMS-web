@@ -2262,6 +2262,11 @@ node scripts/set-license.js --clear       # โรงเรียนเราเ
 เป็น honest-broker ไม่ใช่ DRM — โรงเรียนที่เข้า DB ได้ย่อมแก้วันเองได้
 จุดประสงค์คือให้วันหมดอายุ**มองเห็นและตั้งใจ** ไม่ใช่แกะไม่ออก
 
+**สถานะที่ผู้ให้บริการสั่งจาก ops (env ของ deployment ไม่ใช่ DB)** — `PSSMS_SERVICE_READONLY=1`
+บล็อกการเขียนทั้งหมดใน `routes/gas.js` · ถ้ามี `PSSMS_SERVICE_SUSPENDED=1` ด้วยและไม่มี
+`PSSMS_ARCHIVE_FREEZE_ID` แถบบอกว่า **พักการใช้งานชั่วคราว** (ย้อนได้) แทนข้อความสำรองเพื่อปิดบริการ
+· ตัวตั้งค่าอยู่ใน repo `pssms-site` (`src/ops/lifecycle.js`) · เทส `test/service_suspend.test.js`
+
 ฝั่งหน้าเว็บ: `checkLicenseBanner()` ใน `Scripts_Core.html` เรียก `getLicenseStatus`
 เซิร์ฟเวอร์ตัดสินเองว่าใครเห็นอะไร — **ห้ามใช้ค่าที่ได้ไปปิดปุ่มหรือกันการบันทึกฝั่ง client**
 
