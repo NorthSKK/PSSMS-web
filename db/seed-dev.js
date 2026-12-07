@@ -24,6 +24,7 @@ const { query } = require('../lib/db');
 // ด่านกัน seed ทับ production — ผ่านได้เฉพาะ localhost หรือ DB ที่ทำเครื่องหมายว่าเป็นเดโม
 // (lib/instance.js อธิบายว่าทำไมเครื่องหมายถึงอยู่ในฐานข้อมูลไม่ใช่ใน env)
 const { assertSafeToWipe } = require('../lib/instance');
+const { schoolToday } = require('../lib/schoolDate');
 
 const TERM = '1', YEAR = '2569';
 
@@ -73,32 +74,35 @@ const SUBJECTS = [
 // ตัวกรองวันนี้ (initSubstituteAdminPage) ถ้า hardcode วันไว้ พอเวลาผ่านไปจะเปิดหน้ามา
 // เจอ "ไม่มีรายการ" ทุกแท็บ. ข้ามเสาร์-อาทิตย์ — โรงเรียนไม่มีคาบสอนวันหยุด
 const THAI_DOW = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+// "วันนี้" = วันตามเวลาโรงเรียน (schoolToday) ตัวเดียวกับที่แอปใช้ — ถ้าใช้วันตาม TZ ของ
+// process แล้วรันด้วย TZ=UTC ช่วง 17:00–24:00 UTC (เที่ยงคืนถึงเจ็ดโมงเช้าเวลาไทย)
+// seed กับแอปจะเห็น "วันนี้" คนละวัน คาบสอนแทนของวันนี้หลุดไปเป็นของเมื่อวาน
+// คิดเลขวันด้วย UTC ล้วนจาก midnight ของสตริงนั้น จึงไม่พึ่ง TZ ของเครื่องเลย
+function schoolMidnight() {
+  return new Date(`${schoolToday()}T00:00:00Z`);
+}
+const isWeekend = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+const ymd = (d) => d.toISOString().slice(0, 10); // d เป็น UTC midnight เสมอ
 function weekdayOffset(n) {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); // วันนี้ตกเสาร์/อาทิตย์ → เลื่อนไปจันทร์
+  const d = schoolMidnight();
+  while (isWeekend(d)) d.setUTCDate(d.getUTCDate() + 1); // วันนี้ตกเสาร์/อาทิตย์ → เลื่อนไปจันทร์
   for (let i = 0; i < n; i++) {
-    do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    do { d.setUTCDate(d.getUTCDate() + 1); } while (isWeekend(d));
   }
   return d;
 }
-// ห้ามใช้ toISOString() — TZ ไทยเป็น +07 เที่ยงคืนตามเวลาเครื่องจะกลายเป็นวันก่อนหน้าใน UTC
-// แล้ว date กับ day_of_week จะไม่ตรงกัน (เจอมาแล้วตอนเขียน seed นี้)
 const SUB_DAY = (n) => {
   const d = weekdayOffset(n);
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { date, dow: THAI_DOW[d.getDay()] };
+  return { date: ymd(d), dow: THAI_DOW[d.getUTCDay()] };
 };
 
 // วันทำการย้อนหลัง — ใช้สร้างประวัติสอนแทนใน 30 วันที่ผ่านมา (ตัวถ่วงคะแนน "กระจายภาระ")
 const SUB_PAST_DAY = (n) => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
+  const d = schoolMidnight();
   for (let i = 0; i < n; i++) {
-    do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    do { d.setUTCDate(d.getUTCDate() - 1); } while (isWeekend(d));
   }
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { date, dow: THAI_DOW[d.getDay()] };
+  return { date: ymd(d), dow: THAI_DOW[d.getUTCDay()] };
 };
 
 // ใบลา — substitute_assignments.leave_id ชี้มาที่นี่ หน้าจัดสอนแทนเอา type ไปโชว์ว่าลาอะไร

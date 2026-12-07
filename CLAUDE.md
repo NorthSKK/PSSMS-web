@@ -1751,6 +1751,38 @@ completeness gate อยู่แล้ว แถวว่างกลางเ�
   ไม่ลง `sharp` ที่ Railway · ⚠️ **PNG ต้อง export กลับเป็น PNG** — `toBlob('image/jpeg')`
   จะทำให้พื้นโปร่งใสกลายเป็นพื้นดำทั้งใบ
 
+### เครื่องสำรอง/กู้คืนโรงเรียน — `tools/school-archive/`
+
+image ที่ `pssms-ops` (repo `pssms-site`) สร้างเป็น service ชั่วคราวใน Railway project ของ
+โรงเรียนตอน **ยุติให้บริการ** แล้วลบทิ้งพร้อม project · ไม่ใช่ส่วนของแอป ไม่ถูก require จาก `server.js`
+
+| `ARCHIVE_MODE` | ทำอะไร |
+|---|---|
+| `backup` | ยืนยันว่าเว็บโรงเรียนหยุดเขียนด้วย freeze id ของงานนี้ (`/api/service-status`) → ตั้ง DB อ่านอย่างเดียว → `pg_dump` + ไฟล์แนบทุกใบ เข้ารหัส AES-GCM ขึ้น R2 → โหลดกลับมากู้ลง Postgres ชั่วคราวเทียบจำนวนแถวทุกตาราง → เขียน manifest ที่เซ็น HMAC แล้วรายงาน `verified` |
+| `restore` | ฐานปลายทางต้องว่าง · กู้ DB + ไฟล์แนบลงที่ใหม่ ตรวจ checksum ทุกใบ แล้วรายงาน `restored` |
+| `unfreeze` | ล้างค่าอ่านอย่างเดียวของ DB (ใช้ตอน "เปิดโรงเรียน" หลังมีชุดสำรองแล้ว) |
+
+- รายงานความคืบหน้าไปที่ `POST /api/service-jobs/<job>/report` ของเว็บขายเท่านั้น
+  (`ARCHIVE_CALLBACK_ORIGIN` ค่าเริ่มต้น `https://pssms.app`) · ข้อความ error ผ่าน allowlist
+  ไม่ส่ง stderr ของ pg ออกไปเพราะอาจมีข้อมูลนักเรียน
+- ⚠️ **รูปแบบไฟล์ (`PSSMSA1\n` + iv + ciphertext + tag, AAD = `slug\nobjectKey`) และ manifest
+  ถูกอ่านซ้ำโดย `src/ops/archiveCrypto.js` ของ pssms-site** ก่อนอนุญาตให้ลบ Railway
+  แก้ฝั่งเดียว = ops ปฏิเสธชุดสำรองทุกชุด (หรือแย่กว่านั้นคือยอมรับชุดที่ตรวจไม่ได้)
+- ⚠️ **เครื่องสำรองของงานเดียวกันอาจถูก Railway เปิดซ้อนหลายตัว** (สร้าง service + ตั้ง env + redeploy
+  ตกในวินาทีเดียวกัน) — เคยเกิดจริงกับโรงเรียนทดสอบ: ตัวที่สองเขียน `database.dump.enc` ทับหลังตัวแรก
+  เซ็น manifest แล้ว ชุดสำรองกู้คืนไม่ได้ทั้งที่ Railway ถูกลบไปแล้ว · กันไว้สองชั้น: ตัวแรกจอง
+  `<prefix>/locks/<mode>-<job>-<ARCHIVE_ATTEMPT>.json` แบบเขียนครั้งเดียว ตัวที่ช้ากว่าออกเงียบ ๆ
+  ไม่รายงานอะไร · และ PUT ทุกไฟล์ใช้ `If-None-Match: *` เขียนทับของเดิมไม่ได้ ·
+  `ARCHIVE_ATTEMPT` ต้องใหม่ทุกครั้งที่ ops สั่งรัน ไม่งั้นงานที่สั่งรันซ้ำจะติดล็อกของรอบก่อน
+- ⚠️ **image ใช้ client PostgreSQL 18 แต่ Postgres ของ Railway เป็นรุ่น 16** — `pg_restore` รุ่นใหม่ใส่
+  `SET transaction_timeout = 0;` ซึ่งรุ่น 16 ไม่รู้จัก แล้วกู้คืนล้มทั้งชุด (เกิดจริงกับโรงเรียนทดสอบ)
+  ทั้งตอนทดลองกู้คืนและกู้คืนจริงจึงผ่าน `restoreDump()`: แปลงเป็น SQL → ตัดค่าที่ปลายทางไม่รู้จัก
+  เฉพาะส่วนหัว (`stripUnsupportedSettings` ดูจาก `server_version_num`) → `psql --single-transaction`
+- image สร้างจาก `.github/workflows/archive-runner-rehearsal.yml` ทุก push ขึ้น `main` ที่แตะโฟลเดอร์นี้
+  ops ใช้ผ่าน **digest** (`ARCHIVE_RUNNER_IMAGE`) จึงไม่เปลี่ยนเครื่องที่ใช้อยู่จนกว่าจะตั้ง digest ใหม่เอง
+- เทส `test/school_archive.test.js` สร้าง Postgres ชั่วคราวด้วย `initdb` (ข้ามเมื่อรันเป็น root
+  หรือไม่มี initdb ใน PATH) R2/เว็บโรงเรียนเป็นของปลอม · ส่วนที่ยังไม่มีเทสครอบ: `store.cjs` กับ R2 จริง
+
 ### แจ้งปัญหา — `functions/problemReports.js`
 
 ครูกดแจ้งปัญหาจากในแอป แล้วคำแจ้งวิ่งไป**หลังบ้านกลางของผู้ขาย** ไม่ได้อยู่ที่โรงเรียน
@@ -2230,6 +2262,11 @@ node scripts/set-license.js --clear       # โรงเรียนเราเ
 เป็น honest-broker ไม่ใช่ DRM — โรงเรียนที่เข้า DB ได้ย่อมแก้วันเองได้
 จุดประสงค์คือให้วันหมดอายุ**มองเห็นและตั้งใจ** ไม่ใช่แกะไม่ออก
 
+**สถานะที่ผู้ให้บริการสั่งจาก ops (env ของ deployment ไม่ใช่ DB)** — `PSSMS_SERVICE_READONLY=1`
+บล็อกการเขียนทั้งหมดใน `routes/gas.js` · ถ้ามี `PSSMS_SERVICE_SUSPENDED=1` ด้วยและไม่มี
+`PSSMS_ARCHIVE_FREEZE_ID` แถบบอกว่า **พักการใช้งานชั่วคราว** (ย้อนได้) แทนข้อความสำรองเพื่อปิดบริการ
+· ตัวตั้งค่าอยู่ใน repo `pssms-site` (`src/ops/lifecycle.js`) · เทส `test/service_suspend.test.js`
+
 ฝั่งหน้าเว็บ: `checkLicenseBanner()` ใน `Scripts_Core.html` เรียก `getLicenseStatus`
 เซิร์ฟเวอร์ตัดสินเองว่าใครเห็นอะไร — **ห้ามใช้ค่าที่ได้ไปปิดปุ่มหรือกันการบันทึกฝั่ง client**
 
@@ -2321,6 +2358,7 @@ test/
 ├── sarabun.test.js      สิทธิ์ทะเบียนสารบรรณ + ไฟล์แนบ
 ├── problem_reports.test.js  แจ้งปัญหา — สิทธิ์แนบไฟล์ + ปลายทางล่มต้องไม่พังทั้งคำขอ
 ├── dev_lock.test.js     ตัวกันสอง process แตะ DB dev พร้อมกัน
+├── school_archive.test.js  เครื่องสำรอง/กู้คืนโรงเรียน — Postgres ชั่วคราวของตัวเอง สำรอง→กู้คืนครบวง
 ├── manual.test.js       หน้าคู่มือ /manual — ตัวเรนเดอร์ markdown + คู่มือจริงต้องไม่มี
 │                        markdown หลุดออกมาเป็นข้อความ และต้องไม่มีค่า env/คีย์/คำสั่ง
 ├── migrate.test.js      schema.sql ต้องตรงกับ db/migrations/
@@ -2329,6 +2367,10 @@ test/
 
 ⚠️ **รันด้วย `TZ=UTC npm test` อย่างน้อยหนึ่งรอบก่อน push** — production บน Railway
 รันเป็น UTC ส่วนเครื่อง dev เป็นเวลาไทย บั๊กวันที่จะผ่านบนเครื่องแล้วไปพังบน production
+
+**CI:** `.github/workflows/test.yml` รัน `npm test` ทุก PR และทุก push ขึ้น `main`/`production`
+สองรอบ (`Asia/Bangkok` + `UTC`) บน Node 22 + Postgres 16 เปล่า (⚠️ `npm test` ต้อง Node ≥21 — Node 20 ไม่ขยาย glob `test/**/*.test.js` แล้วล้มด้วย `Could not find`) → `node db/migrate.js` สร้างจาก
+`schema.sql` ก่อน seed · เทสแดงใน CI = อย่า merge ขึ้น `production`
 
 ### กติกา
 

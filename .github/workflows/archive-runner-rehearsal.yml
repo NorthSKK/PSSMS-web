@@ -1,0 +1,50 @@
+name: Publish school archive runner
+
+# เครื่องสำรอง/กู้คืนโรงเรียนที่ pssms-ops สั่งรันตอนยุติให้บริการ
+# ops ใช้ image ผ่าน digest เท่านั้น (ARCHIVE_RUNNER_IMAGE) push ขึ้น main จึงไม่เปลี่ยน
+# เครื่องที่ใช้อยู่จนกว่าจะเอา digest ใหม่ไปตั้งที่ ops เอง · ชื่อ package คงชื่อเดิมไว้
+# เพราะสิทธิ์อ่านของ GHCR ผูกกับ package ตั้งชื่อใหม่ = Railway ดึง image ไม่ได้
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/school-archive/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/archive-runner-rehearsal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare minimal build context
+        run: |
+          mkdir -p .archive-image-context/tools/school-archive
+          cp package.json package-lock.json .archive-image-context/
+          cp tools/school-archive/Dockerfile tools/school-archive/*.cjs .archive-image-context/tools/school-archive/
+      - name: Build and publish tested immutable runner
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${REPOSITORY_OWNER,,}/pssms-school-archive-rehearsal"
+          TAG="$IMAGE:$COMMIT_SHA"
+          docker build --platform linux/amd64 -f .archive-image-context/tools/school-archive/Dockerfile -t "$TAG" .archive-image-context
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          docker push "$TAG"
+          docker pull "$TAG"
+          DIGEST_REFERENCE=$(docker inspect --format '{{index .RepoDigests 0}}' "$TAG")
+          printf 'ARCHIVE_RUNNER_IMAGE=%s\n' "$DIGEST_REFERENCE" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
+

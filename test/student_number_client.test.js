@@ -123,13 +123,16 @@ function grids() {
     currentScoreStudents: roster(), currentScoreConfig: { indicators: [], ratio: '50:20:30' }, currentAttStats: {}, currentAutoMs: {},
     isHeaderEditMode: false, isQualVisible: false, sgsColumnStates: {}, setTimeout() {}, calcEvalRow() {}, fitGridHeight() {}, reCalcAllRows() {},
     normID: id => String(id).replace(/^0+/, '') || '0' });
-  vm.runInContext(['renderAllInOneTable', 'renderEvalTable', 'renderSGSGrid'].map(n => fn(score, n)).join('\n'), ctx);
+  vm.runInContext("var scoreStudentSort = 'number';\n" + ['scoreHtmlAttr', 'scoreStudentOrder', 'renderAllInOneTable', 'renderEvalTable', 'renderSGSGrid'].map(n => fn(score, n)).join('\n'), ctx);
   return { ctx, element };
 }
 function assertGrid(html) {
   assert.ok(html.indexOf('หนึ่ง') < html.indexOf('สอง'));
   assert.ok(html.indexOf('สอง') < html.indexOf('สิบ'));
-  assert.match(html, />2<\/td>/); assert.match(html, />10<\/td>/); assert.match(html, />1<\/td>/);
+  // ตาราง ปพ.5 แสดงเลขที่เป็นช่องแก้ได้ (score-student-no) ตารางอื่นเป็นข้อความ
+  for (const no of ['1', '2', '10']) {
+    assert.match(html, new RegExp(`>${no}<\\/td>|score-student-no[^>]*value="${no}"`));
+  }
 }
 test('ตารางคะแนน/ประเมิน/ส่งออก SGS ทุกโหมดใช้เลขที่เดียวกันและไม่เปลี่ยนรหัส', () => {
   const { ctx, element } = grids();
