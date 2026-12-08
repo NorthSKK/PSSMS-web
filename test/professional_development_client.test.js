@@ -13,8 +13,8 @@ test('เมนูพัฒนาวิชาชีพใช้ feature flag ส
   assert.match(core, /function _loadAppSystemConfig\(/,
     'ต้องอ่าน config จาก server ก่อน render เมนู ไม่ใช้ค่าค้างจาก localStorage');
   assert.match(core, /_loadAppSystemConfig\([\s\S]{0,900}getSystemConfig\(\)/);
-  assert.match(core, /professionalDevelopmentEnabled && !isManagement/,
-    'เมนูครูต้องขึ้นเฉพาะโรงเรียนที่เปิด feature');
+  assert.match(core, /if \(professionalDevelopmentEnabled\) \{[\s\S]{0,200}Page_Professional_Development/,
+    'เมนูบุคลากรต้องขึ้นเฉพาะโรงเรียนที่เปิด feature');
   assert.match(core, /function _resolveInitialAppPage\(/);
   assert.match(core, /lastPage === 'Page_Professional_Development'[\s\S]{0,180}!professionalDevelopmentEnabled/,
     'หน้าล่าสุดของ feature ที่ปิดต้องไม่ถูกเปิดจาก cache');

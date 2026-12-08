@@ -92,7 +92,14 @@ test('พัฒนาวิชาชีพเป็นข้อมูลส่�
   const mine = await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1');
   assert.equal(mine.participants.length, 3);
   assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'teacher2'), /ไม่พบกิจกรรม/);
-  assert.match(await denied('getProfessionalDevelopmentActivities', [], 'admin'), /เฉพาะครู/);
+  assert.match(await denied('getProfessionalDevelopmentActivities', [], 'student'), /เฉพาะบุคลากร/);
+  // Admin/Executive ใช้พอร์ตของตัวเองได้ แต่ไม่เห็นของครูคนอื่น
+  assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'admin'), /ไม่พบกิจกรรม/);
+  assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'executive'), /ไม่พบกิจกรรม/);
+  assert.ok(!(await ok('getProfessionalDevelopmentActivities', [], 'admin')).some(x => x.id === created.id));
+  const adminOwn = await ok('saveProfessionalDevelopmentActivity', [{ title: 'ผอ. ไปประชุม', type: 'ประชุม', startsAt: '2026-09-15T09:00' }], 'executive');
+  assert.ok((await ok('getProfessionalDevelopmentActivities', [], 'executive')).some(x => x.id === adminOwn.id));
+  assert.ok(!(await ok('getProfessionalDevelopmentActivities', [], 'teacher1')).some(x => x.id === adminOwn.id));
 });
 
 test('ถังขยะและ ICS อยู่ในขอบเขตเจ้าของ', async () => {

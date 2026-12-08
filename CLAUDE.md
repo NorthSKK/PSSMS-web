@@ -513,6 +513,13 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 
 ### Professional development portfolio
 
+พอร์ตส่วนตัวของ **บุคลากรทุกคน** (ครู + Admin + Executive) — เมนูขึ้นให้ทุก role ที่ไม่ใช่นักเรียน
+เมื่อ `PROFESSIONAL_DEVELOPMENT_ENABLED=true` · RPC ในเซ็ต `TEACHER_ONLY` (ชื่อเดิม) ผ่าน `staffOnly()`
+· ⚠️ ทุก query กรอง `owner_id = user.id` จาก JWT Admin จึงเห็นแค่พอร์ตตัวเอง **ห้ามเพิ่มทางให้ Admin
+เปิดพอร์ตของครูคนอื่น** · ปุ่ม "บันทึกกิจกรรม" ต้องผูกเป็น `function(){_pdSave();}` ไม่ใช่ `_pdSave`
+ตรง ๆ (click event จะกลายเป็น `forcedStatus` แล้วทุกกิจกรรมถูกบันทึกเป็น `ร่าง`) · เปิดไฟล์/พิมพ์
+ต้องเปิดหน้าต่างก่อนยิง RPC (`_pdOpenPending`) — Safari บล็อก `window.open` หลัง await
+
 | Table | Note |
 |---|---|
 | `professional_development_activities` | บันทึกพัฒนาวิชาชีพส่วนตัวของครู · `owner_id` เป็น snapshot id ไม่มี FK · soft delete ด้วย `deleted_at` และกู้ได้ 30 วัน |
