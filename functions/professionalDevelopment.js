@@ -127,6 +127,7 @@ async function saveProfessionalDevelopmentActivity([data], user) {
 async function deleteProfessionalDevelopmentActivity([id], user) { await purgeExpired(); const a=await own(id,user); await query('UPDATE professional_development_activities SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1',[a.id]); return {status:'success',message:'ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วัน'}; }
 async function getDeletedProfessionalDevelopmentActivities(_args,user) { await purgeExpired(); const {rows}=await query(`${LIST_SQL} WHERE a.owner_id=$1 AND a.deleted_at IS NOT NULL ORDER BY a.deleted_at DESC`,[idOf(user)]); return rows.map(row); }
 async function restoreProfessionalDevelopmentActivity([id],user) { const a=await own(id,user,true); if (!a.deleted_at) throw new Error('กิจกรรมนี้ไม่ได้อยู่ในถังขยะ'); const restored=await query(`UPDATE professional_development_activities SET deleted_at=NULL,updated_at=NOW() WHERE id=$1 AND deleted_at >= NOW() - INTERVAL '${TRASH_DAYS} days' RETURNING id`,[a.id]); if(!restored.rowCount) throw new Error('กิจกรรมนี้เลยระยะกู้คืน 30 วันแล้ว'); return {status:'success',message:'กู้คืนกิจกรรมแล้ว'}; }
+const SCAN_DISABLED_MESSAGE = 'โรงเรียนนี้ยังไม่ได้เปิดใช้ AI อ่านเอกสาร — กรอกข้อมูลเองได้ตามปกติ หรือแจ้งผู้ดูแลระบบ';
 function getProfessionalDevelopmentOptions() {
   const uploadEnabled = storage.isConfigured();
   return {
@@ -136,7 +137,12 @@ function getProfessionalDevelopmentOptions() {
     allowedLabel: storageTypes.labels(ATTACH_EXTS),
     uploadEnabled,
     uploadDisabledReason: uploadEnabled ? '' : UPLOAD_DISABLED_MESSAGE,
+    // บอกแค่เปิด/ปิด ไม่ส่งค่า key ออกไป — หน้าเว็บซ่อนแผง AI เมื่อโรงเรียนไม่ได้ตั้งค่า
+    scanEnabled: scanConfigured(),
   };
+}
+function scanConfigured() {
+  return Boolean(String(process.env.OPENAI_API_KEY || '').trim() || String(process.env.PD_AI_SCAN_URL || '').trim());
 }
 async function attachProfessionalDevelopmentFile(id,file,user) { const a=await own(id,user); const {rows}=await query('SELECT count(*)::int n FROM professional_development_attachments WHERE activity_id=$1',[a.id]); if(rows[0].n>=MAX_ATTACHMENTS) throw new Error(`แนบได้ไม่เกิน ${MAX_ATTACHMENTS} ไฟล์ต่อกิจกรรม`); const saved=await storage.put({buffer:file.buffer,ext:file.detectedExt}); try { const r=await query('INSERT INTO professional_development_attachments(activity_id,file_key,file_name,file_size) VALUES($1,$2,$3,$4) RETURNING id',[a.id,saved.key,clean(file.originalname,255)||`เอกสาร.${file.detectedExt}`,saved.size]); return {status:'success',message:'แนบไฟล์แล้ว',id:r.rows[0].id}; } catch(e){await storage.remove(saved.key).catch(()=>{});throw e;} }
 async function getProfessionalDevelopmentFileTicket([id],user) { const {rows}=await query(`SELECT f.*,a.owner_id,a.deleted_at FROM professional_development_attachments f JOIN professional_development_activities a ON a.id=f.activity_id WHERE f.id=$1 AND a.owner_id=$2 AND a.deleted_at IS NULL`,[activityId(id),idOf(user)]); const f=rows[0];if(!f)throw new Error('ไม่พบไฟล์หรือไม่มีสิทธิ์เข้าถึง');return {url:await storage.getFileUrl({kind:'professional-development',id:f.id,key:f.file_key,filename:f.file_name,user,ttlSeconds:FILE_TTL})}; }
@@ -292,7 +298,7 @@ async function scanProfessionalDevelopmentPdf(file,user) {
   if (!endpoint) {
     const draft = await scanWithOpenAI(scannedFile, user);
     if (draft) return { status: 'success', ...normalizeScanDraft(draft) };
-    throw new Error('ยังไม่ได้ตั้งค่า AI สแกนเอกสาร — ใส่ OPENAI_API_KEY หรือ PD_AI_SCAN_URL ใน .env');
+    throw new Error(SCAN_DISABLED_MESSAGE);
   }
   let url; try { url = new URL(endpoint); } catch { throw new Error('PD_AI_SCAN_URL ไม่ถูกต้อง'); }
   if (url.protocol !== 'https:') throw new Error('PD_AI_SCAN_URL ต้องเป็น HTTPS');

@@ -75,8 +75,9 @@ const STAFF_ONLY = new Set([
   'getSarabunHistory', 'getSarabunFileTicket', 'getProjectDocuments', 'getProjectFileTicket',
 ]);
 
-// Personal portfolio: deliberately stricter than teacherOrManagement.  Admin and
-// Executive must not be able to browse a teacher's professional record.
+// Personal portfolio ของบุคลากรทุกคน (ครู + Admin + Executive — ผอ./รองก็ไปอบรม)
+// ⚠️ ทุก query ใน functions/professionalDevelopment.js กรอง owner_id = user.id จาก JWT
+// Admin/Executive จึงเห็นแค่พอร์ตของตัวเอง ไม่ใช่ช่องทางเปิดดูพอร์ตของครูคนอื่น
 const TEACHER_ONLY = new Set([
   'getProfessionalDevelopmentActivities', 'getProfessionalDevelopmentActivity',
   'saveProfessionalDevelopmentActivity', 'deleteProfessionalDevelopmentActivity',
@@ -452,7 +453,7 @@ router.post('/:fnName', async (req, res) => {
   // Role-based authorization
   try {
     if (fnName === 'getLicenseInfo') adminOnly(user);
-    else if (TEACHER_ONLY.has(fnName) && String(user?.role || '').trim().toUpperCase() !== 'TEACHER') throw new Error('เฉพาะครูเท่านั้น');
+    else if (TEACHER_ONLY.has(fnName)) staffOnly(user);
     else if (MANAGEMENT_ONLY.has(fnName)) managementOnly(user);
     else if (ADMIN_OR_EXECUTIVE.has(fnName)) adminOrExecutive(user);
     else if (STAFF_ONLY.has(fnName)) staffOnly(user);

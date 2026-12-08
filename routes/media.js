@@ -113,9 +113,10 @@ function guardTeacher(req, res, next) {
   }
 }
 
+// พอร์ตพัฒนาวิชาชีพเป็นของบุคลากรทุกคน (ตรงกับ TEACHER_ONLY ใน routes/gas.js)
 function guardTeacherOnly(req, res, next) {
-  if (String(req.user?.role || '').trim().toUpperCase() !== 'TEACHER') {
-    return res.status(403).json({ __error: 'เฉพาะครูเท่านั้น' });
+  if (!['TEACHER', 'ADMIN', 'EXECUTIVE'].includes(String(req.user?.role || '').trim().toUpperCase())) {
+    return res.status(403).json({ __error: 'สงวนสิทธิ์เฉพาะบุคลากรของโรงเรียน' });
   }
   next();
 }
