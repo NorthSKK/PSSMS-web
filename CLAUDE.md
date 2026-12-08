@@ -519,6 +519,8 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 เปิดพอร์ตของครูคนอื่น** · ปุ่ม "บันทึกกิจกรรม" ต้องผูกเป็น `function(){_pdSave();}` ไม่ใช่ `_pdSave`
 ตรง ๆ (click event จะกลายเป็น `forcedStatus` แล้วทุกกิจกรรมถูกบันทึกเป็น `ร่าง`) · เปิดไฟล์/พิมพ์
 ต้องเปิดหน้าต่างก่อนยิง RPC (`_pdOpenPending`) — Safari บล็อก `window.open` หลัง await
+· แผง "ถ่ายรูปแล้วให้ AI ช่วยกรอก" (`#pdAiPanel`) ซ่อนเมื่อ `getProfessionalDevelopmentOptions().scanEnabled`
+เป็น false (ไม่มีทั้ง `OPENAI_API_KEY` และ `PD_AI_SCAN_URL`) — ส่งแค่ true/false ห้ามส่งค่า key
 
 | Table | Note |
 |---|---|

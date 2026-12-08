@@ -49,6 +49,22 @@ test('ตัวเลือกหลักฐานบอกสถานะ stor
   assert.match(options.allowedLabel, /PDF/);
 });
 
+test('ตัวเลือกบอกว่าเปิด AI อ่านเอกสารไหม โดยไม่ส่งค่า key ออกไป', async () => {
+  const prevKey = process.env.OPENAI_API_KEY, prevUrl = process.env.PD_AI_SCAN_URL;
+  try {
+    delete process.env.OPENAI_API_KEY; delete process.env.PD_AI_SCAN_URL;
+    let options = await ok('getProfessionalDevelopmentOptions', [], 'teacher1');
+    assert.equal(options.scanEnabled, false);
+    process.env.OPENAI_API_KEY = 'sk-test-secret-value';
+    options = await ok('getProfessionalDevelopmentOptions', [], 'teacher1');
+    assert.equal(options.scanEnabled, true);
+    assert.doesNotMatch(JSON.stringify(options), /sk-test-secret-value/);
+  } finally {
+    if (prevKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = prevKey;
+    if (prevUrl === undefined) delete process.env.PD_AI_SCAN_URL; else process.env.PD_AI_SCAN_URL = prevUrl;
+  }
+});
+
 test('ไม่รับไฟล์เมื่อ storage ไม่ได้ตั้งค่า และส่งเหตุผลชุดเดียวให้หน้าเว็บ', async t => {
   const created = await ok('saveProfessionalDevelopmentActivity', [{
     title: 'อบรมทดสอบ storage ปิด', type: 'อบรม', startsAt: '2026-09-14T09:00', status: 'ร่าง',
