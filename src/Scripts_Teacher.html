@@ -262,8 +262,8 @@ function _renderRiskTiles(summary) {
   const elMS = document.getElementById('riskCountMS');
   if (!el0 || !elR || !elMS) return false;
   const watch = (window.currentRiskWatch && window.currentRiskWatch.summary) || null;
-  const tile = (n, w) => `<span class="fs-1">${n}</span> <span class="fs-6 fw-normal">รายการ</span>` +
-    (watch ? `<span class="rw-sub">เฝ้าระวังอีก ${w} รายการ</span>` : '');
+  const tile = (n, w) => `<span class="rk-num">${n}</span><span class="rk-unit">รายการ</span>` +
+    (watch ? `<span class="rw-sub">${w > 0 ? `เฝ้าระวังอีก ${w}` : 'ไม่มีเฝ้าระวัง'}</span>` : '');
   el0.innerHTML = tile(summary.zero, watch ? watch.zero : 0);
   elR.innerHTML = tile(summary.r, watch ? watch.r : 0);
   elMS.innerHTML = tile(summary.ms, watch ? watch.ms : 0);
@@ -497,83 +497,82 @@ window.renderRiskCards = function(details) {
     watch.forEach(w => {
         let cls = w.className || 'ไม่ระบุห้อง';
         watchByClass[cls] = true;
-        slot(cls, w).watch.push(`<div class="rw-row"><span class="fw-bold text-dark text-nowrap">${_riskEsc(w.stdName)}</span>${_riskWatchChips(w)}</div>`);
+        slot(cls, w).watch.push(`<li class="rk-watch-row"><span class="rk-name">${_riskEsc(w.stdName)}</span><span class="rk-chips">${_riskWatchChips(w)}</span></li>`);
     });
     (details || []).forEach(r => {
         let cls = r.className || 'ไม่ระบุห้อง';
         if (r.auto) autoByClass[cls] = true;
         slot(cls, r)[r.type].push(
-            `<span class="ams-name"><span class="fw-bold text-dark text-nowrap">${r.stdName}</span>${_riskAutoTag(r)}</span>`
+            `<li><span class="rk-name">${_riskEsc(r.stdName)}</span>${_riskAutoTag(r)}</li>`
         );
     });
 
-    let html = `<div class="row g-3">`;
-    let classes = Object.keys(grouped).sort((a,b) => a.localeCompare(b)); 
-    
+    // ติดแล้ว 3 กลุ่ม เรียงตามความหนัก · เฝ้าระวังอยู่ท้ายสุดและเงียบกว่าเสมอ (rw-*)
+    const GROUPS = [
+        { key: '0',  cls: 'rk-g-0',  label: 'ติด 0' },
+        { key: 'ร',  cls: 'rk-g-r',  label: 'ติด ร' },
+        { key: 'มส', cls: 'rk-g-ms', label: 'ติด มส' },
+    ];
+
+    let html = '';
+    if (Object.keys(watchByClass).length) {
+        html += `<div class="rk-legend"><span class="rk-legend-item"><span class="rk-dot rk-g-0"></span>ติด 0</span><span class="rk-legend-item"><span class="rk-dot rk-g-r"></span>ติด ร</span><span class="rk-legend-item"><span class="rk-dot rk-g-ms"></span>ติด มส</span><span class="rk-legend-item"><span class="rk-dot rk-g-watch"></span>เฝ้าระวัง = ยังไม่ใช่เกรด คำนวณจากคะแนนที่กรอกแล้วและเวลาเรียน ณ วันนี้</span></div>`;
+    }
+    html += `<div class="rk-grid">`;
+    let classes = Object.keys(grouped).sort((a,b) => a.localeCompare(b, 'th', { numeric: true }));
+
     classes.forEach(cls => {
+        let subs = Object.keys(grouped[cls]).sort();
+        let nHit = 0, nWatch = 0;
+        subs.forEach(k => { const r = grouped[cls][k]; nHit += r['0'].length + r['ร'].length + r['มส'].length; nWatch += r.watch.length; });
+        const clsEsc = _riskEsc(cls);
         html += `
-        <div class="col-12 col-md-6 col-xl-4 animate__animated animate__fadeInUp">
-          <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-top: 4px solid #dc3545 !important;">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom-0">
-              <h6 class="mb-0 fw-bold text-danger"><i class="fas fa-door-open me-2"></i>ห้อง ${cls}</h6>
-              <button class="btn btn-sm btn-light text-primary rounded-circle shadow-sm" title="คัดลอกรายชื่อส่งไลน์" onclick="copyRiskListByClass('${cls}')">
-                <i class="fas fa-copy"></i>
-              </button>
+        <section class="rk-class">
+          <header class="rk-class-head">
+            <div class="rk-room"><i class="fas fa-door-open"></i>ห้อง ${clsEsc}</div>
+            <div class="rk-head-counts">
+              ${nHit ? `<span class="rk-count rk-count-hit">ติด ${nHit}</span>` : ''}
+              ${nWatch ? `<span class="rk-count rk-count-watch">เฝ้าระวัง ${nWatch}</span>` : ''}
             </div>
-            <div class="card-body p-0">
-               <ul class="list-group list-group-flush" style="font-size: 0.85rem;">
-        `;
-        
-        let subs = Object.keys(grouped[cls]).sort(); 
+            <button class="rk-copy" title="คัดลอกรายชื่อส่งไลน์" aria-label="คัดลอกรายชื่อห้อง ${clsEsc}" onclick="copyRiskListByClass('${cls}')"><i class="fas fa-copy"></i></button>
+          </header>`;
+
         subs.forEach(subKey => {
-            let [subCode, subName] = subKey.split('|||'); 
+            let [subCode, subName] = subKey.split('|||');
             let rec = grouped[cls][subKey];
-            
-            html += `<li class="list-group-item px-3 py-2 d-flex justify-content-between align-items-center" 
-                         style="background-color: #fff5f5; border-left: 3px solid #dc3545; cursor: pointer; transition: 0.2s;" 
-                         onmouseover="this.style.backgroundColor='#ffecec'" 
-                         onmouseout="this.style.backgroundColor='#fff5f5'" 
-                         onclick="jumpToScoreEntry('${subCode}', '${cls}')" 
-                         title="👆 คลิกเพื่อเปิดหน้าบันทึกคะแนน ปพ.5">
-                        <div>
-                            <span class="fw-bold text-danger">${subName}</span> 
-                            <span class="text-danger small opacity-75">(${subCode})</span>
-                        </div>
-                        <i class="fas fa-external-link-alt text-danger opacity-50"></i>
-                     </li>`;
-                     
-            html += `<li class="list-group-item px-3 pb-3 pt-2 border-bottom-0">`;
-            
-            if(rec['0'].length > 0) {
-               html += `<div class="mb-2"><span class="badge bg-danger shadow-sm mb-1 px-3">ติด 0</span><div class="ps-2 border-start border-danger border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['0'].join(', ')}</div></div>`;
-            }
-            if(rec['ร'].length > 0) {
-               html += `<div class="mb-2"><span class="badge bg-warning text-dark shadow-sm mb-1 px-3">ติด ร</span><div class="ps-2 border-start border-warning border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['ร'].join(', ')}</div></div>`;
-            }
-            if(rec['มส'].length > 0) {
-               html += `<div class="mb-1"><span class="badge bg-secondary shadow-sm mb-1 px-3">ติด มส</span><div class="ps-2 border-start border-secondary border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['มส'].join(', ')}</div></div>`;
-            }
-            if(rec.watch.length > 0) {
-               html += `<div class="mt-2"><span class="rw-head"><i class="fas fa-binoculars me-1"></i>เฝ้าระวัง</span><div class="ps-2" style="font-size: 0.85rem;">${rec.watch.join('')}</div></div>`;
-            }
-            
-            html += `</li>`;
-        });
-        
-        html += `
-               </ul>
+            html += `
+          <div class="rk-subject">
+            <button type="button" class="rk-subject-head" onclick="jumpToScoreEntry('${subCode}', '${cls}')" title="เปิดหน้าบันทึกคะแนน ปพ.5">
+              <span class="rk-subject-name">${_riskEsc(subName)}</span>
+              <span class="rk-subject-code">${_riskEsc(subCode)}</span>
+              <span class="rk-subject-go">ปพ.5 <i class="fas fa-chevron-right"></i></span>
+            </button>`;
+            GROUPS.forEach(g => {
+                if (!rec[g.key].length) return;
+                html += `
+            <div class="rk-group ${g.cls}">
+              <div class="rk-group-label"><span class="rk-dot ${g.cls}"></span>${g.label}<span class="rk-group-n">${rec[g.key].length} คน</span></div>
+              <ol class="rk-names">${rec[g.key].join('')}</ol>
             </div>`;
-        if (autoByClass[cls] || watchByClass[cls]) {
-            html += `<div class="card-footer bg-transparent border-0 pt-0 pb-3 px-3">`;
-            if (autoByClass[cls]) html += `<span class="ams-note"><i class="fas fa-robot me-1"></i>ป้าย “ระบบเติมให้” = ระบบตั้ง มส. ให้จากเวลาเรียนต่ำกว่า 80% ครูแก้ทับได้ที่หน้า ปพ.5</span>`;
-            if (watchByClass[cls]) html += `<span class="ams-note"><i class="fas fa-binoculars me-1"></i>“เฝ้าระวัง” = ยังไม่ใช่เกรด คำนวณจากคะแนนที่กรอกแล้วและเวลาเรียน ณ วันนี้</span>`;
-            html += `</div>`;
+            });
+            if (rec.watch.length) {
+                html += `
+            <div class="rk-group rk-g-watch">
+              <div class="rk-group-label"><span class="rk-dot rk-g-watch"></span>เฝ้าระวัง<span class="rk-group-n">${rec.watch.length} คน</span></div>
+              <ol class="rk-names rk-names-watch">${rec.watch.join('')}</ol>
+            </div>`;
+            }
+            html += `
+          </div>`;
+        });
+
+        if (autoByClass[cls]) {
+            html += `<footer class="rk-class-foot"><span class="ams-note"><i class="fas fa-robot me-1"></i>ป้าย “ระบบเติมให้” = ระบบตั้ง มส. ให้จากเวลาเรียนต่ำกว่า 80% ครูแก้ทับได้ที่หน้า ปพ.5</span></footer>`;
         }
         html += `
-          </div>
-        </div>`;
+        </section>`;
     });
-    
+
     html += `</div>`;
     container.innerHTML = html;
 }

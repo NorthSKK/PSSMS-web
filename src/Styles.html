@@ -1988,6 +1988,104 @@ body.dark-mode .pssms-dept-general {
 }
 .rw-sub { display: block; font-size: .7rem; font-weight: 400; opacity: .8; }
 
+/* ── การ์ดนักเรียนกลุ่มเสี่ยง (0, ร, มส.) บนแดชบอร์ดครู — rk-* ──
+   สีบอก "ประเภท" ที่จุด/แถบเล็ก ๆ เท่านั้น พื้นเป็น token ล้วน อ่านออกทั้งโหมดสว่าง/มืด
+   ห้ามกลับไปใช้ bg-danger / bg-warning / table-* ของ bootstrap (hardcode สีโหมดสว่าง)
+   ลำดับความดัง: ติด 0 > ร > มส > เฝ้าระวัง (เฝ้าระวังเป็นเส้นประ เงียบที่สุดเสมอ) */
+.rk-g-0     { --rk-c: var(--p-danger); }
+.rk-g-r     { --rk-c: var(--p-warning); }
+.rk-g-ms    { --rk-c: #64748b; }
+.rk-g-watch { --rk-c: var(--p-text-muted); }
+.rk-t-0  { --rk-c: var(--p-danger); }
+.rk-t-r  { --rk-c: var(--p-warning); }
+.rk-t-ms { --rk-c: #64748b; }
+body.dark-mode .rk-g-ms, body.dark-mode .rk-t-ms { --rk-c: #94a3b8; }
+
+.rk-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.rk-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .15rem;
+  text-align: left; padding: .9rem 1rem; min-width: 0;
+  background: var(--p-surface); color: var(--p-text);
+  border: 1px solid var(--p-border); border-top: 4px solid var(--rk-c);
+  border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  transition: transform .12s, box-shadow .12s;
+}
+.rk-tile:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+.rk-tile:focus-visible { outline: 2px solid var(--rk-c); outline-offset: 2px; }
+.rk-tile-label { font-size: .85rem; font-weight: 700; color: var(--rk-c); }
+.rk-tile-label i { margin-right: .35rem; }
+.rk-tile-val { display: block; line-height: 1.15; }
+.rk-num { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--p-text); }
+.rk-unit { font-size: .8rem; color: var(--p-text-muted); margin-left: .3rem; }
+.rk-tile .rw-sub { font-size: .72rem; color: var(--p-text-muted); opacity: 1; margin-top: .1rem; }
+@media (max-width: 575.98px) {
+  .rk-tiles { gap: .5rem; }
+  .rk-tile { padding: .65rem .6rem; }
+  .rk-tile-label { font-size: .75rem; }
+  .rk-tile-label i { display: none; }
+  .rk-num { font-size: 1.6rem; }
+  .rk-unit { display: none; }
+}
+
+.rk-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .72rem; color: var(--p-text-muted); margin-bottom: .75rem; }
+.rk-legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+
+/* masonry ด้วย columns — การ์ดห้องสูงไม่เท่ากัน ใช้ row/col จะเหลือช่องโหว่ใต้การ์ดสั้น */
+.rk-grid { columns: 3 320px; column-gap: 1rem; }
+.rk-class {
+  break-inside: avoid; display: inline-block; width: 100%; margin-bottom: 1rem;
+  background: var(--p-surface); color: var(--p-text);
+  border: 1px solid var(--p-border); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.rk-class-head {
+  display: flex; align-items: center; gap: .5rem; padding: .7rem .85rem;
+  border-bottom: 1px solid var(--p-border);
+}
+.rk-room { font-weight: 800; font-size: 1rem; white-space: nowrap; }
+.rk-room i { color: var(--p-text-muted); margin-right: .45rem; font-size: .85rem; }
+.rk-head-counts { display: flex; gap: .3rem; flex-wrap: wrap; margin-left: auto; }
+.rk-count { font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.rk-count-hit { background: var(--p-danger); color: #fff; }
+.rk-count-watch { border: 1px dashed var(--p-border-strong); color: var(--p-text-muted); }
+.rk-copy {
+  flex: none; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--p-border); background: var(--p-surface); color: var(--p-accent);
+}
+.rk-copy:hover { background: var(--p-hover); }
+
+.rk-subject + .rk-subject { border-top: 1px solid var(--p-border); }
+.rk-subject-head {
+  display: flex; align-items: baseline; gap: .45rem; width: 100%;
+  padding: .6rem .85rem .35rem; background: none; border: 0; text-align: left; color: var(--p-text);
+}
+.rk-subject-head:hover { background: var(--p-hover); }
+.rk-subject-name { font-weight: 700; font-size: .9rem; }
+.rk-subject-code { font-size: .72rem; color: var(--p-text-muted); }
+.rk-subject-go { margin-left: auto; font-size: .7rem; color: var(--p-accent); white-space: nowrap; }
+.rk-subject-go i { font-size: .6rem; margin-left: .15rem; }
+
+.rk-group { padding: .15rem .85rem .55rem; }
+.rk-group-label {
+  display: flex; align-items: center; gap: .4rem;
+  font-size: .75rem; font-weight: 700; color: var(--rk-c); margin-bottom: .2rem;
+}
+.rk-group-n { font-weight: 500; color: var(--p-text-muted); }
+.rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--rk-c); flex: none; }
+.rk-dot.rk-g-watch { background: transparent; border: 1.5px dashed var(--rk-c); }
+.rk-names {
+  list-style: none; margin: 0; padding: 0 0 0 .6rem;
+  border-left: 2px solid var(--rk-c); font-size: .86rem;
+}
+.rk-names li { padding: .18rem 0 .18rem .3rem; line-height: 1.4; }
+.rk-names li + li { border-top: 1px dashed var(--p-border); }
+.rk-name { font-weight: 600; }
+.rk-names-watch { border-left-style: dashed; }
+.rk-names-watch .rk-name { font-weight: 500; }
+.rk-watch-row { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .4rem; }
+.rk-chips { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.rk-class-foot { padding: .5rem .85rem .7rem; border-top: 1px solid var(--p-border); }
+
 .sw-tag-away { background: var(--sw-away); }
 .sw-tag-fled { background: var(--sw-fled); }
 .sw-tag-skip { background: var(--sw-skip); }
