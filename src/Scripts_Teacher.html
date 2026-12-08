@@ -262,8 +262,8 @@ function _renderRiskTiles(summary) {
   const elMS = document.getElementById('riskCountMS');
   if (!el0 || !elR || !elMS) return false;
   const watch = (window.currentRiskWatch && window.currentRiskWatch.summary) || null;
-  const tile = (n, w) => `<span class="fs-1">${n}</span> <span class="fs-6 fw-normal">รายการ</span>` +
-    (watch ? `<span class="rw-sub">เฝ้าระวังอีก ${w} รายการ</span>` : '');
+  const tile = (n, w) => `<span class="rk-num">${n}</span><span class="rk-unit">รายการ</span>` +
+    (watch ? `<span class="rw-sub">${w > 0 ? `เฝ้าระวังอีก ${w}` : 'ไม่มีเฝ้าระวัง'}</span>` : '');
   el0.innerHTML = tile(summary.zero, watch ? watch.zero : 0);
   elR.innerHTML = tile(summary.r, watch ? watch.r : 0);
   elMS.innerHTML = tile(summary.ms, watch ? watch.ms : 0);
@@ -487,95 +487,132 @@ window.renderRiskCards = function(details) {
 
     let grouped = {};
     let autoByClass = {};
-    let watchByClass = {};
     const slot = (cls, r) => {
         let subKey = `${r.subjectCode}|||${r.subjectName}`;
         if(!grouped[cls]) grouped[cls] = {};
         if(!grouped[cls][subKey]) grouped[cls][subKey] = { '0': [], 'ร': [], 'มส': [], watch: [] };
         return grouped[cls][subKey];
     };
+    const TYPE = {
+        '0':  { cls: 'rk-g-0',  label: 'ติด 0' },
+        'ร':  { cls: 'rk-g-r',  label: 'ติด ร' },
+        'มส': { cls: 'rk-g-ms', label: 'ติด มส' },
+    };
+    const totals = { '0': 0, 'ร': 0, 'มส': 0, watch: 0 };
+    const watchDir = { '0': 0, 'ร': 0, 'มส': 0 };
+
+    // แถวเฝ้าระวังติดธงประเภทที่มันมุ่งไป (กติกาเดียวกับ _RT_WATCH ของโมดัล)
+    // ตัวกรอง "ติด 0" จึงเห็นทั้งคนที่ติดแล้วและคนที่กำลังจะติด — ตรงกับตัวเลขบนช่องสรุป
     watch.forEach(w => {
         let cls = w.className || 'ไม่ระบุห้อง';
-        watchByClass[cls] = true;
-        slot(cls, w).watch.push(`<div class="rw-row"><span class="fw-bold text-dark text-nowrap">${_riskEsc(w.stdName)}</span>${_riskWatchChips(w)}</div>`);
+        const dirs = Object.keys(_RT_WATCH).filter(k => _RT_WATCH[k](w));
+        totals.watch++;
+        dirs.forEach(k => watchDir[k]++);
+        slot(cls, w).watch.push(
+            `<li class="rk-row rk-g-watch" data-f="watch ${dirs.join(' ')}">
+               <div class="rk-row-main"><span class="rk-name">${_riskEsc(_rkShortName(w.stdName))}</span><div class="rk-why">${_rkWhyChips(w)}</div></div>
+             </li>`);
     });
     (details || []).forEach(r => {
         let cls = r.className || 'ไม่ระบุห้อง';
         if (r.auto) autoByClass[cls] = true;
+        if (!TYPE[r.type]) return;
+        totals[r.type]++;
         slot(cls, r)[r.type].push(
-            `<span class="ams-name"><span class="fw-bold text-dark text-nowrap">${r.stdName}</span>${_riskAutoTag(r)}</span>`
-        );
+            `<li class="rk-row ${TYPE[r.type].cls}" data-f="${r.type}">
+               <div class="rk-row-main"><span class="rk-name">${_riskEsc(_rkShortName(r.stdName))}</span>${_riskAutoTag(r)}</div>
+               <span class="rk-pill">${TYPE[r.type].label}</span>
+             </li>`);
     });
 
-    let html = `<div class="row g-3">`;
-    let classes = Object.keys(grouped).sort((a,b) => a.localeCompare(b)); 
-    
+    const chip = (f, label, n, dotCls) => n ? `<button type="button" class="rk-filter" data-f="${f}" onclick="rkFilter('${f}')">${dotCls ? `<span class="rk-dot ${dotCls}"></span>` : ''}${label}<span class="rk-filter-n">${n}</span></button>` : '';
+    const all = totals['0'] + totals['ร'] + totals['มส'] + totals.watch;
+    let html = `<div class="rk-filters" role="toolbar" aria-label="กรองตามประเภท">
+        ${chip('all', 'ทั้งหมด', all)}
+        ${chip('0', 'ติด 0', totals['0'] + watchDir['0'], 'rk-g-0')}
+        ${chip('ร', 'ติด ร', totals['ร'] + watchDir['ร'], 'rk-g-r')}
+        ${chip('มส', 'ติด มส', totals['มส'] + watchDir['มส'], 'rk-g-ms')}
+        ${chip('watch', 'เฝ้าระวัง', totals.watch, 'rk-g-watch')}
+      </div>`;
+    if (totals.watch) {
+        html += `<p class="rk-legend">แถวไม่มีพื้นสี = เฝ้าระวัง ยังไม่ใช่เกรด (คิดจากคะแนนและเวลาเรียน ณ วันนี้) · สีของป้ายบอกว่ากำลังจะติดอะไร</p>`;
+    }
+    html += `<div class="rk-grid">`;
+    let classes = Object.keys(grouped).sort((a,b) => a.localeCompare(b, 'th', { numeric: true }));
+
     classes.forEach(cls => {
+        let subs = Object.keys(grouped[cls]).sort();
+        let nHit = 0, nWatch = 0;
+        subs.forEach(k => { const r = grouped[cls][k]; nHit += r['0'].length + r['ร'].length + r['มส'].length; nWatch += r.watch.length; });
+        const clsEsc = _riskEsc(cls);
         html += `
-        <div class="col-12 col-md-6 col-xl-4 animate__animated animate__fadeInUp">
-          <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-top: 4px solid #dc3545 !important;">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom-0">
-              <h6 class="mb-0 fw-bold text-danger"><i class="fas fa-door-open me-2"></i>ห้อง ${cls}</h6>
-              <button class="btn btn-sm btn-light text-primary rounded-circle shadow-sm" title="คัดลอกรายชื่อส่งไลน์" onclick="copyRiskListByClass('${cls}')">
-                <i class="fas fa-copy"></i>
-              </button>
+        <section class="rk-class">
+          <header class="rk-class-head">
+            <div class="rk-room">${clsEsc}</div>
+            <div class="rk-head-counts">
+              ${nHit ? `<span class="rk-count rk-count-hit">ติด ${nHit}</span>` : ''}
+              ${nWatch ? `<span class="rk-count rk-count-watch">เฝ้าระวัง ${nWatch}</span>` : ''}
             </div>
-            <div class="card-body p-0">
-               <ul class="list-group list-group-flush" style="font-size: 0.85rem;">
-        `;
-        
-        let subs = Object.keys(grouped[cls]).sort(); 
+            <button class="rk-copy" title="คัดลอกรายชื่อส่งไลน์" aria-label="คัดลอกรายชื่อห้อง ${clsEsc}" onclick="copyRiskListByClass('${cls}')"><i class="fas fa-copy"></i></button>
+          </header>`;
+
         subs.forEach(subKey => {
-            let [subCode, subName] = subKey.split('|||'); 
+            let [subCode, subName] = subKey.split('|||');
             let rec = grouped[cls][subKey];
-            
-            html += `<li class="list-group-item px-3 py-2 d-flex justify-content-between align-items-center" 
-                         style="background-color: #fff5f5; border-left: 3px solid #dc3545; cursor: pointer; transition: 0.2s;" 
-                         onmouseover="this.style.backgroundColor='#ffecec'" 
-                         onmouseout="this.style.backgroundColor='#fff5f5'" 
-                         onclick="jumpToScoreEntry('${subCode}', '${cls}')" 
-                         title="👆 คลิกเพื่อเปิดหน้าบันทึกคะแนน ปพ.5">
-                        <div>
-                            <span class="fw-bold text-danger">${subName}</span> 
-                            <span class="text-danger small opacity-75">(${subCode})</span>
-                        </div>
-                        <i class="fas fa-external-link-alt text-danger opacity-50"></i>
-                     </li>`;
-                     
-            html += `<li class="list-group-item px-3 pb-3 pt-2 border-bottom-0">`;
-            
-            if(rec['0'].length > 0) {
-               html += `<div class="mb-2"><span class="badge bg-danger shadow-sm mb-1 px-3">ติด 0</span><div class="ps-2 border-start border-danger border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['0'].join(', ')}</div></div>`;
-            }
-            if(rec['ร'].length > 0) {
-               html += `<div class="mb-2"><span class="badge bg-warning text-dark shadow-sm mb-1 px-3">ติด ร</span><div class="ps-2 border-start border-warning border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['ร'].join(', ')}</div></div>`;
-            }
-            if(rec['มส'].length > 0) {
-               html += `<div class="mb-1"><span class="badge bg-secondary shadow-sm mb-1 px-3">ติด มส</span><div class="ps-2 border-start border-secondary border-2 lh-base" style="font-size: 0.85rem; line-height: 1.8 !important;">${rec['มส'].join(', ')}</div></div>`;
-            }
-            if(rec.watch.length > 0) {
-               html += `<div class="mt-2"><span class="rw-head"><i class="fas fa-binoculars me-1"></i>เฝ้าระวัง</span><div class="ps-2" style="font-size: 0.85rem;">${rec.watch.join('')}</div></div>`;
-            }
-            
-            html += `</li>`;
+            html += `
+          <div class="rk-subject">
+            <button type="button" class="rk-subject-head" onclick="jumpToScoreEntry('${subCode}', '${cls}')" title="เปิดหน้าบันทึกคะแนน ปพ.5">
+              <span class="rk-subject-name">${_riskEsc(subName)}</span>
+              <span class="rk-subject-code">${_riskEsc(subCode)}</span>
+              <span class="rk-subject-go">เปิด ปพ.5 <i class="fas fa-chevron-right"></i></span>
+            </button>
+            <ol class="rk-list">${rec['0'].join('')}${rec['ร'].join('')}${rec['มส'].join('')}${rec.watch.join('')}</ol>
+          </div>`;
         });
-        
-        html += `
-               </ul>
-            </div>`;
-        if (autoByClass[cls] || watchByClass[cls]) {
-            html += `<div class="card-footer bg-transparent border-0 pt-0 pb-3 px-3">`;
-            if (autoByClass[cls]) html += `<span class="ams-note"><i class="fas fa-robot me-1"></i>ป้าย “ระบบเติมให้” = ระบบตั้ง มส. ให้จากเวลาเรียนต่ำกว่า 80% ครูแก้ทับได้ที่หน้า ปพ.5</span>`;
-            if (watchByClass[cls]) html += `<span class="ams-note"><i class="fas fa-binoculars me-1"></i>“เฝ้าระวัง” = ยังไม่ใช่เกรด คำนวณจากคะแนนที่กรอกแล้วและเวลาเรียน ณ วันนี้</span>`;
-            html += `</div>`;
+
+        if (autoByClass[cls]) {
+            html += `<footer class="rk-class-foot"><span class="ams-note"><i class="fas fa-robot me-1"></i>ป้าย “ระบบเติมให้” = ระบบตั้ง มส. ให้จากเวลาเรียนต่ำกว่า 80% ครูแก้ทับได้ที่หน้า ปพ.5</span></footer>`;
         }
         html += `
-          </div>
-        </div>`;
+        </section>`;
     });
-    
+
     html += `</div>`;
     container.innerHTML = html;
+    rkFilter(window._rkFilter || 'all');
+}
+
+// ตัวกรองบนการ์ด — ซ่อนด้วย class อย่างเดียว ไม่ยิง request ใหม่ (ข้อมูลอยู่ในหน้าแล้ว)
+window.rkFilter = function(f) {
+    const box = document.getElementById('riskCardsContainer');
+    if (!box) return;
+    if (!box.querySelector(`.rk-filter[data-f="${f}"]`)) f = 'all';
+    window._rkFilter = f;
+    box.querySelectorAll('.rk-filter').forEach(b => {
+        const on = b.dataset.f === f;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    box.querySelectorAll('.rk-row').forEach(li => {
+        const tags = (li.dataset.f || '').split(' ');
+        li.classList.toggle('d-none', f !== 'all' && !tags.includes(f));
+    });
+    box.querySelectorAll('.rk-subject').forEach(el => el.classList.toggle('d-none', !el.querySelector('.rk-row:not(.d-none)')));
+    box.querySelectorAll('.rk-class').forEach(el => el.classList.toggle('d-none', !el.querySelector('.rk-subject:not(.d-none)')));
+};
+
+// คำนำหน้าเต็มกินที่บนมือถือ — ย่อเฉพาะตอนแสดง ข้อความที่คัดลอก/พิมพ์ยังใช้ชื่อเต็มจาก server
+function _rkShortName(name) {
+    return String(name || '').replace(/^เด็กชาย\s*/, 'ด.ช. ').replace(/^เด็กหญิง\s*/, 'ด.ญ. ').replace(/^นางสาว\s*/, 'น.ส. ');
+}
+
+// เหตุผลของป้ายเฝ้าระวัง — สีตามประเภทที่กำลังจะติด (คะแนนต่ำ→0 · ขาดงาน→ร · เวลาเรียน→มส)
+function _rkWhyChips(w) {
+    let out = '';
+    if (w.scorePct !== null && w.scorePct !== undefined) out += `<span class="rk-why-chip rk-g-0" title="คิดจากชิ้นที่มีคะแนนแล้วเท่านั้น">เก็บ ${w.scorePct}%</span>`;
+    if (w.missing && w.missing.length) out += `<span class="rk-why-chip rk-g-r" title="ยังไม่มีคะแนน: ${_riskEsc(w.missing.join(', '))}">ขาดงาน ${w.missing.length}</span>`;
+    if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rk-why-chip rk-g-ms" title="ขาด/ลา ${w.attendanceMissed} จาก ${w.attendanceTaught} คาบที่สอนไปแล้ว · ทั้งเทอมต้องได้ 80% ขึ้นไป ไม่งั้นติด มส.">เวลาเรียน ${w.attendancePct}%</span>`;
+    return out;
 }
 
 // ป้ายบอก "ที่มาของเกรด" ไม่ใช่ระดับความรุนแรง — จึงเงียบกว่าป้าย "ติด มส" เสมอ
@@ -588,8 +625,8 @@ function _riskEsc(s) {
 // ชื่อชิ้นงานมาจากครู (indicators_json) — escape เสมอ
 function _riskWatchChips(w) {
     let out = '';
-    if (w.missing && w.missing.length) out += `<span class="rw-chip" title="ยังไม่มีคะแนน: ${_riskEsc(w.missing.join(', '))}">ขาดงาน ${w.missing.length} ชิ้น</span>`;
-    if (w.scorePct !== null && w.scorePct !== undefined) out += `<span class="rw-chip" title="คิดจากชิ้นที่มีคะแนนแล้วเท่านั้น">คะแนนเก็บ ${w.scorePct}%</span>`;
+    if (w.missing && w.missing.length) out += `<span class="rw-chip" title="ยังไม่มีคะแนน: ${_riskEsc(w.missing.join(', '))}">ขาดงาน ${w.missing.length}</span>`;
+    if (w.scorePct !== null && w.scorePct !== undefined) out += `<span class="rw-chip" title="คิดจากชิ้นที่มีคะแนนแล้วเท่านั้น">เก็บ ${w.scorePct}%</span>`;
     if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rw-chip" title="นับจากคาบที่สอนไปแล้ว · ทั้งเทอมต้องได้ 80% ขึ้นไป ไม่งั้นติด มส.">เวลาเรียน ${w.attendancePct}% · ขาด/ลา ${w.attendanceMissed} จาก ${w.attendanceTaught} คาบ</span>`;
     return out;
 }
