@@ -100,7 +100,7 @@ function _pdScan(){
       PD_STATE.scanAppliedOnce=true;
       PD_STATE.scannedEvidence=/^image\//.test(f.type)?f:null;_pdMaybeQueueScanEvidence();
       var queued=PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);});
-      status.innerHTML='<span class="text-success"><i class="fas fa-circle-check me-1"></i>อ่านเอกสารแล้ว · เติมข้อมูล '+applied+' ช่อง ตรวจวันเวลาและรายละเอียดก่อนบันทึก'+(queued?' · รูปนี้รอแนบเป็นหลักฐาน':/^image\//.test(f.type)&&PD_STATE.optionsLoaded?' · หากต้องการแนบรูป ให้เลือกในส่วนหลักฐาน':'')+'</span>';
+      status.innerHTML='<span class="text-success"><i class="fas fa-circle-check me-1"></i>อ่านเอกสารแล้ว · เติมข้อมูล '+applied+' ช่อง ตรวจวันเวลาและรายละเอียดก่อนบันทึก'+(queued?' · รูปนี้รอแนบเป็นหลักฐาน':/^image\//.test(f.type)&&PD_STATE.optionsLoaded?' · หากต้องการแนบรูป ให้เลือกในส่วนเกียรติบัตร / หลักฐานการเข้าร่วม':'')+'</span>';
       _pdRenderDraft();
     })
     .catch(function(e){if(seq!==PD_STATE.scanSeq)return;status.innerHTML='<span class="text-danger"><i class="fas fa-circle-exclamation me-1"></i>สแกนไม่สำเร็จ: '+_pdEsc(_pdErr(e))+'</span>';retry.classList.remove('d-none');})
