@@ -1030,7 +1030,7 @@ function _renderAppWithConfig(user, systemConfig) {
       <li class="mb-1"><a href="javascript:void(0)" class="nav-link-sub py-1" style="font-size: 0.85rem; color: #6f42c1;" onclick="loadPage('Page_Savings')"><i class="fas fa-piggy-bank me-2" style="font-size: 0.7rem;"></i>ระบบออมเงิน</a></li>
       <li class="mb-2"><a href="javascript:void(0)" class="nav-link-sub py-1" style="font-size: 0.85rem; color: #e83e8c;" onclick="loadPage('Page_Calendar')"><i class="fas fa-calendar-alt me-2" style="font-size: 0.7rem;"></i>ปฏิทินปฏิบัติงาน</a></li>
     `;
-    if (professionalDevelopmentEnabled && !isManagement) {
+    if (professionalDevelopmentEnabled) {
       menuHTML += `<li class="mb-2"><a href="javascript:void(0)" class="nav-link-sub py-1" style="font-size: 0.85rem; color: var(--p-accent);" onclick="loadPage('Page_Professional_Development')"><i class="fas fa-award me-2" style="font-size: 0.7rem;"></i>พัฒนาวิชาชีพ</a></li>`;
     }
   }

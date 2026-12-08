@@ -49,6 +49,22 @@ test('ตัวเลือกหลักฐานบอกสถานะ stor
   assert.match(options.allowedLabel, /PDF/);
 });
 
+test('ตัวเลือกบอกว่าเปิด AI อ่านเอกสารไหม โดยไม่ส่งค่า key ออกไป', async () => {
+  const prevKey = process.env.OPENAI_API_KEY, prevUrl = process.env.PD_AI_SCAN_URL;
+  try {
+    delete process.env.OPENAI_API_KEY; delete process.env.PD_AI_SCAN_URL;
+    let options = await ok('getProfessionalDevelopmentOptions', [], 'teacher1');
+    assert.equal(options.scanEnabled, false);
+    process.env.OPENAI_API_KEY = 'sk-test-secret-value';
+    options = await ok('getProfessionalDevelopmentOptions', [], 'teacher1');
+    assert.equal(options.scanEnabled, true);
+    assert.doesNotMatch(JSON.stringify(options), /sk-test-secret-value/);
+  } finally {
+    if (prevKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = prevKey;
+    if (prevUrl === undefined) delete process.env.PD_AI_SCAN_URL; else process.env.PD_AI_SCAN_URL = prevUrl;
+  }
+});
+
 test('ไม่รับไฟล์เมื่อ storage ไม่ได้ตั้งค่า และส่งเหตุผลชุดเดียวให้หน้าเว็บ', async t => {
   const created = await ok('saveProfessionalDevelopmentActivity', [{
     title: 'อบรมทดสอบ storage ปิด', type: 'อบรม', startsAt: '2026-09-14T09:00', status: 'ร่าง',
@@ -92,7 +108,14 @@ test('พัฒนาวิชาชีพเป็นข้อมูลส่�
   const mine = await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1');
   assert.equal(mine.participants.length, 3);
   assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'teacher2'), /ไม่พบกิจกรรม/);
-  assert.match(await denied('getProfessionalDevelopmentActivities', [], 'admin'), /เฉพาะครู/);
+  assert.match(await denied('getProfessionalDevelopmentActivities', [], 'student'), /เฉพาะบุคลากร/);
+  // Admin/Executive ใช้พอร์ตของตัวเองได้ แต่ไม่เห็นของครูคนอื่น
+  assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'admin'), /ไม่พบกิจกรรม/);
+  assert.match(await denied('getProfessionalDevelopmentActivity', [created.id], 'executive'), /ไม่พบกิจกรรม/);
+  assert.ok(!(await ok('getProfessionalDevelopmentActivities', [], 'admin')).some(x => x.id === created.id));
+  const adminOwn = await ok('saveProfessionalDevelopmentActivity', [{ title: 'ผอ. ไปประชุม', type: 'ประชุม', startsAt: '2026-09-15T09:00' }], 'executive');
+  assert.ok((await ok('getProfessionalDevelopmentActivities', [], 'executive')).some(x => x.id === adminOwn.id));
+  assert.ok(!(await ok('getProfessionalDevelopmentActivities', [], 'teacher1')).some(x => x.id === adminOwn.id));
 });
 
 test('ถังขยะและ ICS อยู่ในขอบเขตเจ้าของ', async () => {

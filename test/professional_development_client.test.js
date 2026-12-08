@@ -13,8 +13,8 @@ test('เมนูพัฒนาวิชาชีพใช้ feature flag ส
   assert.match(core, /function _loadAppSystemConfig\(/,
     'ต้องอ่าน config จาก server ก่อน render เมนู ไม่ใช้ค่าค้างจาก localStorage');
   assert.match(core, /_loadAppSystemConfig\([\s\S]{0,900}getSystemConfig\(\)/);
-  assert.match(core, /professionalDevelopmentEnabled && !isManagement/,
-    'เมนูครูต้องขึ้นเฉพาะโรงเรียนที่เปิด feature');
+  assert.match(core, /if \(professionalDevelopmentEnabled\) \{[\s\S]{0,200}Page_Professional_Development/,
+    'เมนูบุคลากรต้องขึ้นเฉพาะโรงเรียนที่เปิด feature');
   assert.match(core, /function _resolveInitialAppPage\(/);
   assert.match(core, /lastPage === 'Page_Professional_Development'[\s\S]{0,180}!professionalDevelopmentEnabled/,
     'หน้าล่าสุดของ feature ที่ปิดต้องไม่ถูกเปิดจาก cache');
@@ -82,6 +82,7 @@ test('ฟอร์มแสดงไฟล์ที่เลือก ใช้�
   assert.match(page, /id="pdDraftSaveBtn"/);
   assert.match(page, />บันทึกร่าง</);
   assert.match(script, /getProfessionalDevelopmentOptions/);
+  assert.match(script, /aiPanel\.classList\.toggle\('d-none',PD_STATE\.options\.scanEnabled===false\)/);
   assert.match(script, /function _pdRenderSelectedFiles/);
   assert.match(script, /รอแนบหลังบันทึก '\+files\.length\+' ไฟล์/);
   assert.match(script, /pendingFiles=failed\.map/);
@@ -369,4 +370,36 @@ test('ภาพสแกนเป็นหลักฐานรอแนบเ�
   assert.match(box.innerHTML, /เอาออก/);
   context.pdRemovePendingFile(0);
   assert.equal(context.PD_STATE.pendingFiles.length, 0);
+});
+
+test('ปุ่ม "บันทึกกิจกรรม" เก็บสถานะที่ครูเลือก ไม่ใช่ click event ที่ทำให้กลายเป็นร่าง', () => {
+  const script = src('Scripts_Professional_Development.html');
+  // onclick=_pdSave ส่ง MouseEvent เข้ามาเป็น forcedStatus แล้วเขียนทับ select จนค่าว่าง
+  // server จึงบันทึกเป็น 'ร่าง' ทุกครั้ง แม้ครูเลือก 'เสร็จสิ้น'
+  assert.doesNotMatch(script, /onclick=_pdSave[;,]/);
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, value: '', classList: { add() {}, remove() {}, toggle() {} } });
+  el('pdStatus').value = 'เสร็จสิ้น';
+  el('pdTitle').value = 'อบรม';
+  el('pdType').value = 'อบรม';
+  el('pdStartsAt').value = '2026-12-01T09:00';
+  let payload = null;
+  const context = { document: { getElementById: el }, Promise };
+  vm.runInNewContext(script.replace(/^\s*<script>|<\/script>\s*$/g, ''), context);
+  Object.assign(context, {
+    _pdValidate: () => true, _pdSetSaveBusy() {}, _pdProgress() {},
+    _pdApi: (fn, args) => { if (fn === 'saveProfessionalDevelopmentActivity') payload = args[0]; },
+  });
+  context._pdSave({ type: 'click', isTrusted: true });
+  assert.equal(el('pdStatus').value, 'เสร็จสิ้น');
+  assert.equal(payload.status, 'เสร็จสิ้น');
+  context.PD_STATE.saving = false;
+  context._pdSave('ร่าง');
+  assert.equal(payload.status, 'ร่าง');
+});
+
+test('เปิดไฟล์แนบและหน้าพิมพ์ต้องเปิดหน้าต่างตอนกด ไม่ใช่หลัง server ตอบ (Safari บล็อก)', () => {
+  const script = src('Scripts_Professional_Development.html');
+  assert.match(script, /function pdOpenFile\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
+  assert.match(script, /function pdPrintExport\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
 });
