@@ -521,6 +521,12 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 ต้องเปิดหน้าต่างก่อนยิง RPC (`_pdOpenPending`) — Safari บล็อก `window.open` หลัง await
 · แผง "ถ่ายรูปแล้วให้ AI ช่วยกรอก" (`#pdAiPanel`) ซ่อนเมื่อ `getProfessionalDevelopmentOptions().scanEnabled`
 เป็น false (ไม่มีทั้ง `OPENAI_API_KEY` และ `PD_AI_SCAN_URL`) — ส่งแค่ true/false ห้ามส่งค่า key
+· หน้ารายการเป็น **1 แถว = 1 กิจกรรม** (`_pdCard` → `.pd-item`) กดชื่อ = แก้ไข (`.pd-item-link` ยืด
+`::after` คลุมทั้งแถว) ส่งออก/ลบอยู่ในเมนู ⋯ · ชิป ชม./คน/ไฟล์ ขึ้นเฉพาะค่าที่ไม่ใช่ 0 · วันเวลาผ่าน
+`_pdRange()` (วันเดียว = ช่วงเวลา, หลายวัน = ช่วงวันที่) ตามเวลาไทยเสมอ · ตัวเลขสรุป `#pdStats`
+(`_pdRenderStats`) คิดจากรายการที่โหลดแล้ว ชั่วโมงนับเฉพาะ `เสร็จสิ้น` · ชิปสถานะ `#pdStatusChips`
+เขียนค่าลง `#pdStatusFilter` ที่ซ่อนอยู่ — ตัวกรองจริงยังอ่านจาก select ตัวนั้น · ⚠️ เมนู ⋯ ต้องมี
+`.pd-item-actions:has(.dropdown-menu.show)` ยก z-index ไม่งั้นปุ่ม ⋯ ของแถวถัดไปทับเมนู
 
 | Table | Note |
 |---|---|
