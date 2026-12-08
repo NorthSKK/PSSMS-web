@@ -14,13 +14,12 @@ const { getAllSubjectsReport } = require('./attendanceReport');
 //                 already has a score for  → heading for ร
 //   scorePct      earned ÷ max over the components this student has scores
 //                 in, < LOW_SCORE_PERCENT  → heading for 0
-//   attendancePct attended ÷ periods taught SO FAR, with attendanceMissed /
-//                 attendanceTaught          → heading for มส
-//                 Shown because the official มส formula divides by the whole
-//                 term (periodsPerWeek × 20) and reads ~90% mid-term for a
-//                 student who missed a third of the classes held. Flagged when
-//                 to-date < 80% OR the official % ≤ 85 (both from
-//                 getAllSubjectsReport — the official formula is not re-derived).
+//   attendancePct the official มส % (whole-term denominator, periodsPerWeek × 20)
+//                 from getAllSubjectsReport, ≤ ATTENDANCE_WATCH_PERCENT
+//                 → heading for มส. Same number the report and autoMs use
+//                 (user decision 2026-12-08) — never re-derived here.
+//                 attendanceMissed / attendanceTotal / attendanceQuotaLeft
+//                 go into the chip's title.
 //
 // ⚠️ score_database has no class column, so "someone in the class has a score"
 // must be computed over the class roster, never over the whole subject code —
@@ -29,7 +28,6 @@ const { getAllSubjectsReport } = require('./attendanceReport');
 
 const LOW_SCORE_PERCENT = 50;      // calculateGrade: < 50 → 0
 const ATTENDANCE_WATCH_PERCENT = 85;   // official, whole-term denominator
-const ATTENDANCE_TO_DATE_PERCENT = 80;  // periods taught so far
 
 const normalize = (s) => String(s || '').replace(/[^a-zA-Z0-9ก-๙]/g, '');
 const normID = (id) => String(id || '').replace(/[^a-zA-Z0-9]/g, '').replace(/^0+/, '') || '0';
@@ -173,7 +171,7 @@ async function getTeacherRiskWatch([teacherId, term, year]) {
         studentId: s.id, stdName: s.name,
         className: p.className, subjectCode: p.subjectCode, subjectName: p.subjectName,
         missing: [], scorePct: null,
-        attendancePct: null, attendanceMissed: null, attendanceTaught: null,
+        attendancePct: null, attendanceMissed: null, attendanceTotal: null, attendanceQuotaLeft: null,
       });
     }
     return items.get(key);
@@ -197,16 +195,14 @@ async function getTeacherRiskWatch([teacherId, term, year]) {
   for (const a of attendance) {
     const p = pairOf.get(`${normalize(a.subjectCode)}|${normalize(a.className)}`);
     if (!p || decided.has(`${normID(a.id)}|${p.subjectCode}`)) continue;
-    const taught = Number(a.taught) || 0;
-    if (!taught) continue;
-    const missed = (Number(a.absent) || 0) + (Number(a.leave) || 0);   // same totalMissed as the report
-    const toDate = Math.round(((taught - missed) / taught) * 10000) / 100;
+    if (!(Number(a.taught) > 0)) continue;
     const official = Number(a.percent);
-    if (!(toDate < ATTENDANCE_TO_DATE_PERCENT || official <= ATTENDANCE_WATCH_PERCENT)) continue;
+    if (!(official <= ATTENDANCE_WATCH_PERCENT)) continue;
     const it = itemFor(p, { id: a.id, name: a.name });
-    it.attendancePct = toDate;
-    it.attendanceMissed = missed;
-    it.attendanceTaught = taught;
+    it.attendancePct = official;
+    it.attendanceMissed = (Number(a.absent) || 0) + (Number(a.leave) || 0);   // same totalMissed as the report
+    it.attendanceTotal = Number(a.totalCoursePeriods) || null;
+    it.attendanceQuotaLeft = Number.isFinite(Number(a.remainingQuota)) ? Number(a.remainingQuota) : null;
   }
 
   const list = [...items.values()].sort((a, b) =>
@@ -231,5 +227,4 @@ module.exports = {
   componentsOf,
   LOW_SCORE_PERCENT,
   ATTENDANCE_WATCH_PERCENT,
-  ATTENDANCE_TO_DATE_PERCENT,
 };
