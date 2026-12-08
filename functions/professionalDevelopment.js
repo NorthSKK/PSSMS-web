@@ -7,6 +7,7 @@ const storage = require('../lib/storage');
 const storageTypes = require('../lib/storage/types');
 const license = require('../lib/license');
 const { schoolToday } = require('../lib/schoolDate');
+const { isManagement } = require('../lib/permissions');
 
 const TYPES = ['อบรม', 'สัมมนา', 'ประชุม', 'ไปราชการ', 'ศึกษาดูงาน'];
 const STATUSES = ['ร่าง', 'เสร็จสิ้น', 'ยกเลิก'];
@@ -148,6 +149,23 @@ async function attachProfessionalDevelopmentFile(id,file,user) { const a=await o
 async function getProfessionalDevelopmentFileTicket([id],user) { const {rows}=await query(`SELECT f.*,a.owner_id,a.deleted_at FROM professional_development_attachments f JOIN professional_development_activities a ON a.id=f.activity_id WHERE f.id=$1 AND a.owner_id=$2 AND a.deleted_at IS NULL`,[activityId(id),idOf(user)]); const f=rows[0];if(!f)throw new Error('ไม่พบไฟล์หรือไม่มีสิทธิ์เข้าถึง');return {url:await storage.getFileUrl({kind:'professional-development',id:f.id,key:f.file_key,filename:f.file_name,user,ttlSeconds:FILE_TTL})}; }
 async function deleteProfessionalDevelopmentFile([id],user) { const {rows}=await query(`SELECT f.*,a.owner_id,a.deleted_at FROM professional_development_attachments f JOIN professional_development_activities a ON a.id=f.activity_id WHERE f.id=$1 AND a.owner_id=$2 AND a.deleted_at IS NULL`,[activityId(id),idOf(user)]);const f=rows[0];if(!f)throw new Error('ไม่พบไฟล์หรือไม่มีสิทธิ์เข้าถึง');await storage.remove(f.file_key);await query('DELETE FROM professional_development_attachments WHERE id=$1',[f.id]);return {status:'success',message:'ลบไฟล์แล้ว'}; }
 async function getProfessionalDevelopmentPeople([classNames],user) { const classes=Array.isArray(classNames)?classNames.map(x=>clean(x,80)).filter(Boolean).slice(0,30):[]; const [teachers,classRows]=await Promise.all([query("SELECT username,full_name FROM users WHERE UPPER(role)='TEACHER' AND status='ปกติ' ORDER BY full_name"),query("SELECT DISTINCT department FROM users WHERE UPPER(role)='STUDENT' AND status='ปกติ' AND COALESCE(department,'')<>'' ORDER BY department")]); let students=[]; if(classes.length){students=(await query("SELECT username,full_name,department FROM users WHERE UPPER(role)='STUDENT' AND status='ปกติ' AND department=ANY($1::text[]) ORDER BY department,full_name",[classes])).rows;} return {classes:classRows.rows.map(x=>x.department),teachers:teachers.rows.map(x=>({id:x.username,name:x.full_name})),students:students.map(x=>({id:x.username,name:x.full_name,className:x.department}))}; }
+// ปฏิทิน: เจ้าของเห็นของตัวเอง · Admin/Executive เห็นทุกคน (Pumkin ตัดสิน 2026-12-08)
+// ส่งเฉพาะหัวข้อ/วันเวลา/สถานที่/ชื่อเจ้าของ — รายละเอียดเต็มและไฟล์แนบยังเปิดได้เฉพาะเจ้าของ
+// วันเวลาแปลงเป็นเวลาไทยฝั่ง SQL แล้วส่งแบบไม่มี offset ให้ FullCalendar วางตามวันในไทยเสมอ
+async function getProfessionalDevelopmentCalendar(_args, user) {
+  const all = isManagement(user);
+  const { rows } = await query(`SELECT a.id, a.title, a.activity_type, a.location, a.status, a.owner_id,
+      COALESCE(NULLIF(u.full_name,''), a.owner_name, a.owner_id) AS owner_name,
+      to_char(a.starts_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD"T"HH24:MI') AS starts,
+      to_char(a.ends_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD"T"HH24:MI') AS ends
+    FROM professional_development_activities a LEFT JOIN users u ON u.username=a.owner_id
+    WHERE a.deleted_at IS NULL AND a.status<>'ยกเลิก' AND a.starts_at IS NOT NULL
+      ${all ? '' : 'AND a.owner_id=$1'}
+    ORDER BY a.starts_at`, all ? [] : [idOf(user)]);
+  const me = idOf(user);
+  return rows.map(r => ({ id: r.id, title: r.title, type: r.activity_type, location: r.location || '', status: r.status,
+    start: r.starts, end: r.ends || null, ownerName: r.owner_name, mine: String(r.owner_id) === me }));
+}
 function escIcs(s){return String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');} function icsDate(iso){return new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');}
 async function getProfessionalDevelopmentExport([id],user) { const a=await details(await own(id,user)); const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PSSMS//Professional Development//TH','BEGIN:VEVENT',`UID:pd-${a.id}@pssms`, `DTSTAMP:${icsDate(new Date().toISOString())}`,`DTSTART:${icsDate(a.startsAt)}`,a.endsAt?`DTEND:${icsDate(a.endsAt)}`:'',`SUMMARY:${escIcs(a.title)}`,`LOCATION:${escIcs(a.location)}`,`DESCRIPTION:${escIcs([a.type,a.organizer,a.objective,a.details].filter(Boolean).join('\\n'))}`,'END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n')+'\r\n'; return {activity:a,ics,formats:{pdf:'print',docx:'document-data'},note:'ใช้ activity เป็นข้อมูลสำหรับหน้า print/PDF และตัวสร้าง DOCX ฝั่ง client; ระบบไม่มีไลบรารีสร้างเอกสารบนเซิร์ฟเวอร์'}; }
 async function getProfessionalDevelopmentNotifications(_args,user) { await purgeExpired(); const today=schoolToday(); if (!await license.isLocked()) await query(`INSERT INTO professional_development_notifications(activity_id,owner_id,message)
@@ -312,4 +330,4 @@ async function scanProfessionalDevelopmentPdf(file,user) {
   if (!result || typeof result !== 'object') throw new Error('AI สแกนเอกสารส่งผลลัพธ์ไม่ถูกต้อง');
   return { status:'success', ...normalizeScanDraft(result.draft || result) };
 }
-module.exports={MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};
+module.exports={getProfessionalDevelopmentCalendar,MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};

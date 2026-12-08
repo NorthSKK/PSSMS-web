@@ -85,6 +85,8 @@ const TEACHER_ONLY = new Set([
   'getProfessionalDevelopmentFileTicket', 'deleteProfessionalDevelopmentFile',
   'getProfessionalDevelopmentPeople', 'getProfessionalDevelopmentOptions', 'getProfessionalDevelopmentExport',
   'getProfessionalDevelopmentNotifications', 'markProfessionalDevelopmentNotificationRead',
+  // ปฏิทิน: ข้อยกเว้นเดียว — Admin/Executive เห็นหัวข้อ+วันเวลาของทุกคน (ไม่ใช่รายละเอียด/ไฟล์)
+  'getProfessionalDevelopmentCalendar',
 ]);
 
 // ข้อมูลภาพรวมทั้งโรงเรียน — Management เท่านั้น
@@ -141,7 +143,7 @@ const READONLY_ALLOWED = new Set([
     'getProfessionalDevelopmentActivities', 'getProfessionalDevelopmentActivity',
     'getDeletedProfessionalDevelopmentActivities', 'getProfessionalDevelopmentFileTicket',
     'getProfessionalDevelopmentPeople', 'getProfessionalDevelopmentOptions', 'getProfessionalDevelopmentExport',
-    'getProfessionalDevelopmentNotifications',
+    'getProfessionalDevelopmentNotifications', 'getProfessionalDevelopmentCalendar',
     'getTeachersForTimetable', 'getTodayAttendanceHistory', 'getTodayMorningSummary',
     'getTodoList',
     // Reporting a broken system must remain available while the school is in
@@ -347,6 +349,7 @@ const handlers = {
   deleteProfessionalDevelopmentFile: (args, user) => professionalDevelopment.deleteProfessionalDevelopmentFile(args, user),
   getProfessionalDevelopmentPeople: (args, user) => professionalDevelopment.getProfessionalDevelopmentPeople(args, user),
   getProfessionalDevelopmentExport: (args, user) => professionalDevelopment.getProfessionalDevelopmentExport(args, user),
+  getProfessionalDevelopmentCalendar: (args, user) => professionalDevelopment.getProfessionalDevelopmentCalendar(args, user),
   getProfessionalDevelopmentNotifications: (args, user) => professionalDevelopment.getProfessionalDevelopmentNotifications(args, user),
   markProfessionalDevelopmentNotificationRead: (args, user) => professionalDevelopment.markProfessionalDevelopmentNotificationRead(args, user),
 

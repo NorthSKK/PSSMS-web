@@ -71,6 +71,8 @@ window.initCalendarPage = function() {
                 openCalendarModal('add', info.startStr, info.endStr);
             },
             eventClick: function(info) {
+                const pd = info.event.extendedProps && info.event.extendedProps.pd;
+                if (pd) { _calOpenPdEvent(pd); return; }
                 // เมื่อคลิกที่กิจกรรม
                 openCalendarModal('edit', null, null, info.event);
             },
@@ -81,8 +83,61 @@ window.initCalendarPage = function() {
         });
 
         calendarInstance.render();
+        _calLoadProfessionalDevelopment(calendarInstance, myId);
     }).getCalendarEvents();
 };
+
+// กิจกรรมพัฒนาวิชาชีพ — อ่านจากพอร์ตโดยตรง ไม่ได้เขียนลง calendar_events
+// (บันทึก/แก้/ลบในหน้าพัฒนาวิชาชีพแล้วปฏิทินตรงเองเสมอ ไม่มีสำเนาให้ค้าง)
+// เจ้าของเห็นของตัวเอง · แอดมิน/ผอ. เห็นทุกคนพร้อมชื่อเจ้าของ — server เป็นคนกรอง
+const CAL_PD_COLOR = '#0891b2';
+function _calPdEnabled() {
+    const u = getSessionUser();
+    return !!(window.__PSSMS_FEATURES && window.__PSSMS_FEATURES.professionalDevelopment) &&
+        !!u && String(u.role).toUpperCase() !== 'STUDENT';
+}
+function _calNextDay(ymd) {
+    const d = new Date(ymd + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+}
+function _calPdEvents(rows) {
+    return (rows || []).map(r => {
+        // หลายวัน = แถบเต็มวันคลุมทุกวัน (end ของ FullCalendar ไม่นับวันสุดท้าย จึง +1)
+        const multi = !!(r.end && r.end.slice(0, 10) > r.start.slice(0, 10));
+        return {
+        id: 'pd-' + r.id,
+        title: (r.mine ? '' : (r.ownerName || '') + ' · ') + r.title,
+        start: multi ? r.start.slice(0, 10) : r.start,
+        end: multi ? _calNextDay(r.end.slice(0, 10)) : (r.end || undefined),
+        allDay: multi,
+        color: CAL_PD_COLOR,
+        backgroundColor: CAL_PD_COLOR,
+        editable: false,
+        extendedProps: { pd: r }
+        };
+    });
+}
+function _calLoadProfessionalDevelopment(cal, myId) {
+    const legend = document.getElementById('calPdLegend');
+    if (!_calPdEnabled()) { if (legend) legend.classList.add('d-none'); return; }
+    if (legend) legend.classList.remove('d-none');
+    google.script.run.withSuccessHandler(function(rows) {
+        if (cal !== calendarInstance) return; // เปิดหน้าใหม่ไปแล้ว
+        cal.addEventSource(_calPdEvents(rows));
+    }).withFailureHandler(function(e) {
+        console.warn('โหลดกิจกรรมพัฒนาวิชาชีพลงปฏิทินไม่สำเร็จ', e);
+    }).getProfessionalDevelopmentCalendar();
+}
+function _calOpenPdEvent(r) {
+    if (r.mine) {
+        window._pdOpenId = r.id;
+        loadPage('Page_Professional_Development');
+        return;
+    }
+    const when = r.start.replace('T', ' ') + (r.end ? ' – ' + r.end.replace('T', ' ') : '');
+    showToast(r.ownerName + ': ' + r.title + ' · ' + when + (r.location ? ' · ' + r.location : ''), 'info', 6000);
+}
 
 window.openCalendarModal = function(mode, start = '', end = '', eventObj = null) {
     const form = document.getElementById('calendarForm');
