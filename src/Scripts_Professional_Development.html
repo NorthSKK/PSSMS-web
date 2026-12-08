@@ -24,6 +24,8 @@ function initProfessionalDevelopmentPage() {
   ['pdSearch','pdTypeFilter','pdStatusFilter'].forEach(function(id){_pdEl(id).oninput=_pdRender; _pdEl(id).onchange=_pdRender;});
   Array.prototype.forEach.call(document.querySelectorAll('#pdStatusChips [data-status]'),function(chip){chip.onclick=function(){_pdEl('pdStatusFilter').value=chip.getAttribute('data-status');_pdRender();};});
   _pdLoad(); _pdLoadNotifications();
+  // มาจากการกดกิจกรรมในหน้าปฏิทิน — เปิดฟอร์มของกิจกรรมนั้นเลย
+  if (window._pdOpenId) { var openId=Number(window._pdOpenId); window._pdOpenId=null; if(openId) pdEdit(openId); }
 }
 function _pdSkeleton(){return Array(3).fill('<div class="pd-item pd-loading-card"><div class="skeleton-box pd-date"></div><div class="flex-grow-1"><div class="skeleton-box mb-2" style="width:70%;height:18px"></div><div class="skeleton-box" style="width:45%;height:14px"></div></div></div>').join('');}
 function _pdLoad(){var list=_pdEl('pdActivityList'),summary=_pdEl('pdResultSummary');if(!list)return;list.innerHTML='<div class="pssms-card pd-list">'+_pdSkeleton()+'</div>';if(summary)summary.textContent='กำลังโหลดข้อมูล...';_pdApi(PD_STATE.trash?'getDeletedProfessionalDevelopmentActivities':'getProfessionalDevelopmentActivities',[],function(rows){PD_STATE.activities=rows||[];_pdRender();},function(e){if(summary)summary.textContent='';list.innerHTML='<div class="pssms-card pssms-empty"><i class="fas fa-triangle-exclamation"></i><div class="fw-semibold">โหลดข้อมูลไม่สำเร็จ</div><div class="small mb-3">'+_pdEsc(_pdErr(e))+'</div><button type="button" class="btn btn-soft btn-sm" onclick="_pdLoad()"><i class="fas fa-rotate-right me-1"></i>ลองใหม่</button></div>';});}

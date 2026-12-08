@@ -205,3 +205,39 @@ test('ล้างถังขยะเก็บแถว DB ไว้ลอง�
   assert.equal((await query('SELECT count(*)::int n FROM professional_development_activities WHERE id=$1', [created.id])).rows[0].n, 1);
   assert.match(await denied('restoreProfessionalDevelopmentActivity', [created.id], 'teacher1'), /30 วัน/);
 });
+
+test('ปฏิทิน: เจ้าของเห็นของตัวเอง แอดมิน/ผอ. เห็นทุกคน ครูคนอื่นไม่เห็น และเวลาเป็นเวลาไทย', async () => {
+  const oneDay = await ok('saveProfessionalDevelopmentActivity', [{
+    title: 'อบรมทดสอบปฏิทิน', type: 'อบรม', startsAt: '2026-12-22T13:00', endsAt: '2026-12-22T16:00', location: 'หอประชุม',
+  }], 'teacher1');
+  const cancelled = await ok('saveProfessionalDevelopmentActivity', [{
+    title: 'อบรมทดสอบปฏิทินยกเลิก', type: 'อบรม', startsAt: '2026-12-23T09:00', status: 'ยกเลิก',
+  }], 'teacher1');
+  const trashed = await ok('saveProfessionalDevelopmentActivity', [{
+    title: 'อบรมทดสอบปฏิทินถังขยะ', type: 'อบรม', startsAt: '2026-12-24T09:00',
+  }], 'teacher1');
+  await ok('deleteProfessionalDevelopmentActivity', [trashed.id], 'teacher1');
+
+  const mine = await ok('getProfessionalDevelopmentCalendar', [], 'teacher1');
+  const ev = mine.find(x => x.id === oneDay.id);
+  assert.ok(ev, 'เจ้าของต้องเห็นกิจกรรมของตัวเอง');
+  assert.equal(ev.start, '2026-12-22T13:00');
+  assert.equal(ev.end, '2026-12-22T16:00');
+  assert.equal(ev.mine, true);
+  assert.equal(ev.location, 'หอประชุม');
+  assert.ok(!mine.some(x => x.id === cancelled.id), 'กิจกรรมที่ยกเลิกไม่ขึ้นปฏิทิน');
+  assert.ok(!mine.some(x => x.id === trashed.id), 'กิจกรรมในถังขยะไม่ขึ้นปฏิทิน');
+  // ส่งแค่ข้อมูลที่ปฏิทินใช้ ไม่มีรายละเอียด/ผู้ร่วม/ไฟล์
+  assert.deepEqual(Object.keys(ev).sort(), ['end', 'id', 'location', 'mine', 'ownerName', 'start', 'status', 'title', 'type']);
+
+  assert.ok(!(await ok('getProfessionalDevelopmentCalendar', [], 'teacher2')).some(x => x.id === oneDay.id), 'ครูคนอื่นไม่เห็น');
+  for (const who of ['admin', 'executive']) {
+    const seen = (await ok('getProfessionalDevelopmentCalendar', [], who)).find(x => x.id === oneDay.id);
+    assert.ok(seen, `${who} ต้องเห็นกิจกรรมของครูในปฏิทิน`);
+    assert.equal(seen.mine, false);
+    assert.ok(seen.ownerName, 'ต้องมีชื่อเจ้าของให้แอดมิน/ผอ. รู้ว่าเป็นของใคร');
+  }
+  // แอดมินเห็นในปฏิทินได้ แต่ยังเปิดรายละเอียดพอร์ตของครูไม่ได้
+  assert.match(await denied('getProfessionalDevelopmentActivity', [oneDay.id], 'admin'), /ไม่พบกิจกรรม/);
+  assert.match(await denied('getProfessionalDevelopmentCalendar', [], 'student'), /เฉพาะบุคลากร/);
+});
