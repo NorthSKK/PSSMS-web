@@ -128,13 +128,10 @@ test('seed: ทุกคนได้ 20/25 และยังไม่มีใ�
   assert.equal(scoreChips.length, 0);
 });
 
-test('เวลาเรียนคิดจากคาบที่สอนไปแล้ว — ขาด 2 จาก 2 คาบ = 0% แม้ % ทางการยัง ~97', async () => {
+test('เวลาเรียนใช้ % ทางการเดียวกับ มส. — ขาด 2 จาก 2 คาบ ทางการยัง ~97 ไม่ขึ้นป้าย', async () => {
   // seed: 01903 ขาดทั้ง 2 คาบที่เช็คไว้ · ทางการ (60 − 2) / 60 = 96.67% ซึ่งไม่ถึงเกณฑ์ 85
   const it = itemOf(await watchOf('teacher1'), '01903');
-  assert.ok(it, '01903 ต้องขึ้นป้ายเวลาเรียน');
-  assert.equal(it.attendancePct, 0);
-  assert.equal(it.attendanceMissed, 2);
-  assert.equal(it.attendanceTaught, 2);
+  assert.ok(!it || it.attendancePct === null, '01903 ต้องไม่มีป้ายเวลาเรียน');
 });
 
 test('ขาดงาน / คะแนนเก็บต่ำ ขึ้นป้าย และเกรดที่ตัดสินแล้วไม่มีป้ายซ้อน', async () => {
@@ -189,12 +186,11 @@ test('เวลาเรียน ≤ 85% ขึ้นป้ายเฝ้า�
   }
   const it = itemOf(await watchOf('teacher1'), '01901');
   assert.ok(it, '01901 ต้องขึ้นป้ายเวลาเรียน');
-  // ป้ายแสดง % จากคาบที่สอนไปแล้ว ไม่ใช่ 85% ของทั้งเทอม
+  // ป้ายแสดง % ทางการ (หารทั้งเทอม) ตัวเดียวกับหน้ารายงานและ มส. อัตโนมัติ
+  assert.equal(it.attendancePct, 85);
   assert.equal(it.attendanceMissed, 9);
-  assert.ok(it.attendanceTaught >= 9);
-  const expected = Math.round(((it.attendanceTaught - 9) / it.attendanceTaught) * 10000) / 100;
-  assert.equal(it.attendancePct, expected);
-  assert.ok(it.attendancePct < 85, 'กลางเทอมต้องต่ำกว่า % ทางการ');
+  assert.equal(it.attendanceTotal, 60);
+  assert.equal(it.attendanceQuotaLeft, 3);
 });
 
 test('ครูส่ง teacherId ของคนอื่นมา ได้ป้ายของตัวเองเท่านั้น', async () => {

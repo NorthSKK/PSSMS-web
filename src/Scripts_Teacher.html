@@ -628,12 +628,20 @@ function _rkShortName(name) {
     return String(name || '').replace(/^เด็กชาย\s*/, 'ด.ช. ').replace(/^เด็กหญิง\s*/, 'ด.ญ. ').replace(/^นางสาว\s*/, 'น.ส. ');
 }
 
+// รายละเอียดเวลาเรียน — % เป็นสูตรทางการเดียวกับ มส. (หารคาบทั้งเทอม) จึงบอกโควตาที่เหลือด้วย
+function _rkAttDetail(w) {
+    let s = `ขาด/ลา ${w.attendanceMissed} คาบ`;
+    const q = w.attendanceQuotaLeft;
+    if (q !== null && q !== undefined) s += q >= 0 ? ` · ขาดได้อีก ${q} คาบ` : ` · เกินโควตา ${-q} คาบ`;
+    return s;
+}
+
 // เหตุผลของป้ายเฝ้าระวัง — สีตามประเภทที่กำลังจะติด (คะแนนต่ำ→0 · ขาดงาน→ร · เวลาเรียน→มส)
 function _rkWhyChips(w) {
     let out = '';
     if (w.scorePct !== null && w.scorePct !== undefined) out += `<span class="rk-why-chip rk-g-0" title="คิดจากชิ้นที่มีคะแนนแล้วเท่านั้น">เก็บ ${w.scorePct}%</span>`;
     if (w.missing && w.missing.length) out += `<span class="rk-why-chip rk-g-r" title="ยังไม่มีคะแนน: ${_riskEsc(w.missing.join(', '))}">ขาดงาน ${w.missing.length}</span>`;
-    if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rk-why-chip rk-g-ms" title="ขาด/ลา ${w.attendanceMissed} จาก ${w.attendanceTaught} คาบที่สอนไปแล้ว · ทั้งเทอมต้องได้ 80% ขึ้นไป ไม่งั้นติด มส.">เวลาเรียน ${w.attendancePct}%</span>`;
+    if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rk-why-chip rk-g-ms" title="${_rkAttDetail(w)} · ต่ำกว่า 80% ติด มส. (สูตรเดียวกับหน้ารายงานเวลาเรียน)">เวลาเรียน ${w.attendancePct}%</span>`;
     return out;
 }
 
@@ -649,7 +657,7 @@ function _riskWatchChips(w) {
     let out = '';
     if (w.missing && w.missing.length) out += `<span class="rw-chip" title="ยังไม่มีคะแนน: ${_riskEsc(w.missing.join(', '))}">ขาดงาน ${w.missing.length}</span>`;
     if (w.scorePct !== null && w.scorePct !== undefined) out += `<span class="rw-chip" title="คิดจากชิ้นที่มีคะแนนแล้วเท่านั้น">เก็บ ${w.scorePct}%</span>`;
-    if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rw-chip" title="นับจากคาบที่สอนไปแล้ว · ทั้งเทอมต้องได้ 80% ขึ้นไป ไม่งั้นติด มส.">เวลาเรียน ${w.attendancePct}% · ขาด/ลา ${w.attendanceMissed} จาก ${w.attendanceTaught} คาบ</span>`;
+    if (w.attendancePct !== null && w.attendancePct !== undefined) out += `<span class="rw-chip" title="ต่ำกว่า 80% ติด มส. (สูตรเดียวกับหน้ารายงานเวลาเรียน)">เวลาเรียน ${w.attendancePct}% · ${_rkAttDetail(w)}</span>`;
     return out;
 }
 
@@ -657,7 +665,7 @@ function _riskWatchText(w) {
     const parts = [];
     if (w.missing && w.missing.length) parts.push(`ขาดงาน: ${w.missing.join(', ')}`);
     if (w.scorePct !== null && w.scorePct !== undefined) parts.push(`คะแนนเก็บ ${w.scorePct}%`);
-    if (w.attendancePct !== null && w.attendancePct !== undefined) parts.push(`เวลาเรียน ${w.attendancePct}% ขาด/ลา ${w.attendanceMissed} จาก ${w.attendanceTaught} คาบ`);
+    if (w.attendancePct !== null && w.attendancePct !== undefined) parts.push(`เวลาเรียน ${w.attendancePct}% ${_rkAttDetail(w)}`);
     return parts.join(' · ');
 }
 
