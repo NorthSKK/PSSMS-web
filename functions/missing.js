@@ -27,7 +27,7 @@ async function getTeacherRiskDashboard([teacherId, term, year]) {
             COALESCE(NULLIF(u.full_name,''), att.student_name, gs.student_id) AS std_name,
             gs.subject_code, sc.subject_name,
             COALESCE(NULLIF(att.class,''), NULLIF(hist.old_class,''), u.department, '') AS class_name,
-            gs.grade, gs.ms_source, gs.attendance_percent
+            gs.grade, gs.ms_source, gs.attendance_percent, gs.total_score
      FROM grade_summary gs
      LEFT JOIN users u ON u.username = gs.student_id
      LEFT JOIN LATERAL (
@@ -70,6 +70,9 @@ async function getTeacherRiskDashboard([teacherId, term, year]) {
     auto: String(r.ms_source || '') === 'auto',
     attendancePercent: r.attendance_percent === null || r.attendance_percent === undefined
       ? null : Number(r.attendance_percent),
+    // การ์ดเรียงคนที่คะแนนรวมน้อยกว่าขึ้นก่อนในกลุ่มติด 0 (ห่างจากผ่านมากกว่า)
+    totalScore: r.total_score === null || r.total_score === undefined || r.total_score === ''
+      || isNaN(Number(r.total_score)) ? null : Number(r.total_score),
   }));
 
   const summary = {
