@@ -490,7 +490,7 @@ window.renderRiskCards = function(details) {
     const slot = (cls, r) => {
         let subKey = `${r.subjectCode}|||${r.subjectName}`;
         if(!grouped[cls]) grouped[cls] = {};
-        if(!grouped[cls][subKey]) grouped[cls][subKey] = { '0': [], 'ร': [], 'มส': [], watch: [] };
+        if(!grouped[cls][subKey]) grouped[cls][subKey] = { rows: [], nHit: 0, nWatch: 0 };
         return grouped[cls][subKey];
     };
     const TYPE = {
@@ -500,6 +500,16 @@ window.renderRiskCards = function(details) {
     };
     const totals = { '0': 0, 'ร': 0, 'มส': 0, watch: 0 };
     const watchDir = { '0': 0, 'ร': 0, 'มส': 0 };
+    // เรียงคนที่น่าห่วงที่สุดขึ้นบน (ภายในวิชาเดียวกัน):
+    //   ติดแล้วก่อนเฝ้าระวังเสมอ · ติดแล้ว: มส > 0 > ร (มส ต้องเรียนชดเชยก่อนสอบได้ · ร แค่ส่งงานที่ค้าง)
+    //   · เฝ้าระวัง: มีหลายเหตุผลก่อน แล้วเวลาเรียนต่ำ → งานค้างเยอะ → คะแนนเก็บต่ำ
+    //   · เสมอกัน: คนที่ติด/เฝ้าระวังหลายวิชาขึ้นก่อน แล้วค่อยตามชื่อ
+    const HIT_RANK = { 'มส': 0, '0': 1, 'ร': 2 };
+    const probCount = {};
+    const sid = x => String(x.stdId || x.studentId || x.stdName || '').trim();
+    watch.forEach(w => { probCount[sid(w)] = (probCount[sid(w)] || 0) + 1; });
+    (details || []).forEach(r => { if (TYPE[r.type]) probCount[sid(r)] = (probCount[sid(r)] || 0) + 1; });
+    const num = (v, dflt) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? dflt : Number(v);
 
     // แถวเฝ้าระวังติดธงประเภทที่มันมุ่งไป (กติกาเดียวกับ _RT_WATCH ของโมดัล)
     // ตัวกรอง "ติด 0" จึงเห็นทั้งคนที่ติดแล้วและคนที่กำลังจะติด — ตรงกับตัวเลขบนช่องสรุป
@@ -508,21 +518,25 @@ window.renderRiskCards = function(details) {
         const dirs = Object.keys(_RT_WATCH).filter(k => _RT_WATCH[k](w));
         totals.watch++;
         dirs.forEach(k => watchDir[k]++);
-        slot(cls, w).watch.push(
+        const b = slot(cls, w); b.nWatch++;
+        b.rows.push({ name: w.stdName, key: [1, -dirs.length, num(w.attendancePct, 101),
+                      -((w.missing || []).length), num(w.scorePct, 101), -(probCount[sid(w)] || 0)], html:
             `<li class="rk-row rk-g-watch" data-f="watch ${dirs.join(' ')}">
                <div class="rk-row-main"><span class="rk-name">${_riskEsc(_rkShortName(w.stdName))}</span><div class="rk-why">${_rkWhyChips(w)}</div></div>
-             </li>`);
+             </li>` });
     });
     (details || []).forEach(r => {
         let cls = r.className || 'ไม่ระบุห้อง';
         if (r.auto) autoByClass[cls] = true;
         if (!TYPE[r.type]) return;
         totals[r.type]++;
-        slot(cls, r)[r.type].push(
+        const b = slot(cls, r); b.nHit++;
+        b.rows.push({ name: r.stdName, key: [0, HIT_RANK[r.type], -(probCount[sid(r)] || 0),
+                      num(r.attendancePercent, 101), num(r.totalScore, 101), 0], html:
             `<li class="rk-row ${TYPE[r.type].cls}" data-f="${r.type}">
                <div class="rk-row-main"><span class="rk-name">${_riskEsc(_rkShortName(r.stdName))}</span>${_riskAutoTag(r)}</div>
                <span class="rk-pill">${TYPE[r.type].label}</span>
-             </li>`);
+             </li>` });
     });
 
     const chip = (f, label, n, dotCls) => n ? `<button type="button" class="rk-filter" data-f="${f}" onclick="rkFilter('${f}')">${dotCls ? `<span class="rk-dot ${dotCls}"></span>` : ''}${label}<span class="rk-filter-n">${n}</span></button>` : '';
@@ -543,7 +557,7 @@ window.renderRiskCards = function(details) {
     classes.forEach(cls => {
         let subs = Object.keys(grouped[cls]).sort();
         let nHit = 0, nWatch = 0;
-        subs.forEach(k => { const r = grouped[cls][k]; nHit += r['0'].length + r['ร'].length + r['มส'].length; nWatch += r.watch.length; });
+        subs.forEach(k => { const r = grouped[cls][k]; nHit += r.nHit; nWatch += r.nWatch; });
         const clsEsc = _riskEsc(cls);
         html += `
         <section class="rk-class">
@@ -566,7 +580,7 @@ window.renderRiskCards = function(details) {
               <span class="rk-subject-code">${_riskEsc(subCode)}</span>
               <span class="rk-subject-go">เปิด ปพ.5 <i class="fas fa-chevron-right"></i></span>
             </button>
-            <ol class="rk-list">${rec['0'].join('')}${rec['ร'].join('')}${rec['มส'].join('')}${rec.watch.join('')}</ol>
+            <ol class="rk-list">${_rkSortRows(rec.rows).map(x => x.html).join('')}</ol>
           </div>`;
         });
 
@@ -580,6 +594,14 @@ window.renderRiskCards = function(details) {
     html += `</div>`;
     container.innerHTML = html;
     rkFilter(window._rkFilter || 'all');
+}
+
+// เรียงแถวตาม key (อาร์เรย์ตัวเลข น้อยก่อน) แล้วค่อยตามชื่อ — key สร้างใน renderRiskCards
+function _rkSortRows(rows) {
+    return rows.slice().sort((a, b) => {
+        for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i];
+        return String(a.name || '').localeCompare(String(b.name || ''), 'th');
+    });
 }
 
 // ตัวกรองบนการ์ด — ซ่อนด้วย class อย่างเดียว ไม่ยิง request ใหม่ (ข้อมูลอยู่ในหน้าแล้ว)
