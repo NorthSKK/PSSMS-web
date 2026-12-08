@@ -148,6 +148,54 @@ if (collapseBtn && sidebar) {
 }
 if (sidebarBackdrop) sidebarBackdrop.onclick = () => setSidebarOpen(false);
 
+// ── ปัดจากขอบซ้ายเพื่อเปิดเมนู / ปัดไปซ้ายเพื่อปิด (มือถือ + iPad) ──────────
+// ทำงานเฉพาะจอ ≤1024px ซึ่งเมนูเป็นแผ่นทับ (`active` = เปิด) — บน desktop `active`
+// แปลว่า "ย่อเมนู" กลับกัน จึงห้ามทำงานที่นั่น
+// · เริ่มได้เฉพาะในแถบ `edge` px จากขอบซ้าย — นิ้วที่เริ่มกลางจอคือการเลื่อนตารางปกติ
+// · ตารางที่เลื่อนแนวนอนไปแล้ว (`scrollLeft > 0`) ให้ตารางได้ท่านั้นไป ไม่แย่งเปิดเมนู
+// · ต้องเป็นแนวนอนชัด ๆ (|dx| ≥ 1.5·|dy|) ไม่งั้นถือว่าเลื่อนหน้าขึ้นลง
+// · listener เป็น passive ทั้งหมด ไม่ preventDefault — ไม่ไปขวางการเลื่อนหน้า
+//   ถ้า iOS Safari เอาท่าปัดย้อนกลับไปเอง เราได้ touchcancel แล้วเลิกเงียบ ๆ
+// · ไม่ทำงานตอนมีโมดัลเปิด และไม่แย่งท่าจาก canvas (ช่องเซ็นชื่อ) / slider
+var SIDEBAR_SWIPE = { edge: 40, distance: 60, maxWidth: 1024 };
+function _swipeScrollsLeft(el) {
+  for (; el && el.nodeType === 1; el = el.parentElement) {
+    if (el.scrollLeft > 0 && el.scrollWidth > el.clientWidth) return true;
+  }
+  return false;
+}
+function _installSidebarSwipe(doc, win, sb, setOpen) {
+  if (!doc || !win || !sb) return;
+  var t = null;
+  function reset() { t = null; }
+  doc.addEventListener('touchstart', function (e) {
+    t = null;
+    if (!e.touches || e.touches.length !== 1 || win.innerWidth > SIDEBAR_SWIPE.maxWidth) return;
+    var app = doc.getElementById('main-app');
+    if (!app || app.classList.contains('d-none')) return;
+    if (doc.body && doc.body.classList.contains('modal-open')) return;
+    var target = e.target;
+    if (target && target.closest && target.closest('canvas, input[type="range"]')) return;
+    var p = e.touches[0], isOpen = sb.classList.contains('active');
+    if (!isOpen && (p.clientX > SIDEBAR_SWIPE.edge || _swipeScrollsLeft(target))) return;
+    t = { x: p.clientX, y: p.clientY, open: isOpen, decided: false };
+  }, { passive: true });
+  doc.addEventListener('touchmove', function (e) {
+    if (!t || !e.touches || e.touches.length !== 1) { t = null; return; }
+    var p = e.touches[0], dx = p.clientX - t.x, dy = p.clientY - t.y;
+    if (!t.decided) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.5) { t = null; return; }
+      t.decided = true;
+    }
+    if (!t.open && dx >= SIDEBAR_SWIPE.distance) { setOpen(true); t = null; }
+    else if (t.open && dx <= -SIDEBAR_SWIPE.distance) { setOpen(false); t = null; }
+  }, { passive: true });
+  doc.addEventListener('touchend', reset, { passive: true });
+  doc.addEventListener('touchcancel', reset, { passive: true });
+}
+_installSidebarSwipe(document, window, sidebar, setSidebarOpen);
+
 function showLoader(status) {
   const loader = document.getElementById('loader');
   const pageContent = document.getElementById('page-content');

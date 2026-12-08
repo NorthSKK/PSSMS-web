@@ -262,6 +262,15 @@ token หมดอายุ, สลับบัญชีจาก dropdown บ�
 นักเรียนที่ล็อกอินต่อจากครูจึงเคยถูกพาไปหน้างานสารบรรณของครู แล้วเจอ error สิทธิ์
 เต็มหน้าจอ ทั้งที่เมนูตัวเองไม่มีหน้านั้น
 
+### ปัดเปิด/ปิดเมนูข้างบนมือถือและ iPad
+
+`_installSidebarSwipe()` (`Scripts_Core.html` ถัดจาก `setSidebarOpen`) — จอ ≤1024px
+ปัดจากขอบซ้าย (40px แรก) ไปขวา ≥60px = เปิดเมนู · เมนูเปิดอยู่ปัดไปซ้าย = ปิด
+· ⚠️ **ห้ามทำงานบน desktop** — ที่นั่น `#sidebar.active` แปลว่า *ย่อ* เมนู (กลับกับจอเล็ก)
+· listener passive ทั้งหมด ไม่ preventDefault · ไม่แย่งท่าจากตารางที่เลื่อนแนวนอนไปแล้ว
+(`scrollLeft > 0`) · canvas ช่องเซ็นชื่อ · ตอนมีโมดัลเปิด · iOS เอาท่าไปเอง = `touchcancel`
+· เทส `test/sidebar_swipe_client.test.js`
+
 ### `safeRun` ยิงซ้ำเฉพาะตอนเชื่อมต่อไม่ได้
 
 `gas-shim.js` ติดธง **`err.serverError = true`** ให้ทุก error ที่มาจาก `__error`
