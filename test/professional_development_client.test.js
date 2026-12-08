@@ -234,13 +234,47 @@ test('เวลาในฟอร์มคนละหลายปีไม่�
   assert.equal(elements.pdHours.value, '6');
 });
 
-test('การ์ดกิจกรรมมีชื่อ accessible และสรุปจำนวนผู้ร่วมกับไฟล์แนบ', () => {
+test('แถวกิจกรรมกดชื่อเพื่อแก้ไข เมนู ⋯ มีชื่อ accessible และซ่อนจำนวนที่เป็นศูนย์', () => {
   const script = src('Scripts_Professional_Development.html');
-  assert.match(script, /aria-label="ส่งออก/);
-  assert.match(script, /aria-label="แก้ไข/);
-  assert.match(script, /aria-label="ย้าย/);
-  assert.match(script, /participantCount/);
-  assert.match(script, /attachmentCount/);
+  assert.match(script, /class="pd-item-title pd-item-link" onclick="pdEdit\('\+id\+'\)"/);
+  assert.match(script, /data-bs-toggle="dropdown"[^>]*aria-label="ตัวเลือกของ /);
+  assert.match(script, /onclick="pdExport\('\+id\+'\)"[^>]*>.*ส่งออก/);
+  assert.match(script, /onclick="pdDelete\('\+id\+'\)"[^>]*>.*ย้ายไปถังขยะ/);
+  assert.match(script, /aria-label="กู้คืน /);
+  assert.match(script, /n\(a\.participantCount\)\?/);
+  assert.match(script, /n\(a\.attachmentCount\)\?/);
+});
+
+test('ช่วงวันเวลาบนแถว: วันเดียวโชว์เวลา หลายวันโชว์ช่วงวันที่ ตามเวลาไทยทุก TZ', () => {
+  const script = src('Scripts_Professional_Development.html');
+  const context = { document: { getElementById: () => null } };
+  vm.runInNewContext(script.replace(/^\s*<script>|<\/script>\s*$/g, ''), context);
+  context.Object = Object;
+  const oneDay = context._pdRange({ startsAt: '2026-12-22T06:00:00Z', endsAt: '2026-12-22T09:00:00Z' });
+  assert.match(oneDay, /22 ธ\.ค\. 2569 · 13:00–16:00/);
+  const multi = context._pdRange({ startsAt: '2026-12-18T01:30:00Z', endsAt: '2026-12-19T09:30:00Z' });
+  assert.match(multi, /18 ธ\.ค\. – 19 ธ\.ค\. 2569/);
+  // 23:30 UTC = 06:30 วันถัดไปตามเวลาไทย
+  assert.equal(context._pdParts('2026-12-21T23:30:00Z').day, '22');
+});
+
+test('ตัวเลขสรุปนับชั่วโมงเฉพาะกิจกรรมเสร็จสิ้น และชิปสถานะคุม select ที่ซ่อนอยู่', () => {
+  const page = src('Page_Professional_Development.html');
+  const script = src('Scripts_Professional_Development.html');
+  assert.match(page, /id="pdStats"/);
+  assert.match(page, /id="pdStatusChips"[\s\S]*data-status="เสร็จสิ้น"/);
+  assert.match(page, /id="pdStatusFilter"/);
+  const box = { innerHTML: '', classList: { toggle() {} } };
+  const context = { document: { getElementById: (id) => (id === 'pdStats' ? box : null) } };
+  vm.runInNewContext(script.replace(/^\s*<script>|<\/script>\s*$/g, ''), context);
+  context.PD_STATE.activities = [
+    { status: 'เสร็จสิ้น', hours: 6 }, { status: 'เสร็จสิ้น', hours: '1.5' },
+    { status: 'ร่าง', hours: 32 }, { status: 'ยกเลิก', hours: 35 },
+  ];
+  context._pdRenderStats();
+  assert.match(box.innerHTML, /<strong>7\.5<\/strong><span>ชั่วโมงพัฒนา/);
+  assert.match(box.innerHTML, /<strong>2<\/strong><span>กิจกรรมเสร็จสิ้น/);
+  assert.match(box.innerHTML, /<strong>1<\/strong><span>ร่าง/);
 });
 
 test('หน้าโทรศัพท์ถ่ายรูปหรือเลือกไฟล์แล้วสแกนอัตโนมัติ ยังไม่บันทึกกิจกรรมทันที', async () => {
