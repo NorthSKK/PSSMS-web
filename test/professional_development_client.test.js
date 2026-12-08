@@ -370,3 +370,35 @@ test('ภาพสแกนเป็นหลักฐานรอแนบเ�
   context.pdRemovePendingFile(0);
   assert.equal(context.PD_STATE.pendingFiles.length, 0);
 });
+
+test('ปุ่ม "บันทึกกิจกรรม" เก็บสถานะที่ครูเลือก ไม่ใช่ click event ที่ทำให้กลายเป็นร่าง', () => {
+  const script = src('Scripts_Professional_Development.html');
+  // onclick=_pdSave ส่ง MouseEvent เข้ามาเป็น forcedStatus แล้วเขียนทับ select จนค่าว่าง
+  // server จึงบันทึกเป็น 'ร่าง' ทุกครั้ง แม้ครูเลือก 'เสร็จสิ้น'
+  assert.doesNotMatch(script, /onclick=_pdSave[;,]/);
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, value: '', classList: { add() {}, remove() {}, toggle() {} } });
+  el('pdStatus').value = 'เสร็จสิ้น';
+  el('pdTitle').value = 'อบรม';
+  el('pdType').value = 'อบรม';
+  el('pdStartsAt').value = '2026-12-01T09:00';
+  let payload = null;
+  const context = { document: { getElementById: el }, Promise };
+  vm.runInNewContext(script.replace(/^\s*<script>|<\/script>\s*$/g, ''), context);
+  Object.assign(context, {
+    _pdValidate: () => true, _pdSetSaveBusy() {}, _pdProgress() {},
+    _pdApi: (fn, args) => { if (fn === 'saveProfessionalDevelopmentActivity') payload = args[0]; },
+  });
+  context._pdSave({ type: 'click', isTrusted: true });
+  assert.equal(el('pdStatus').value, 'เสร็จสิ้น');
+  assert.equal(payload.status, 'เสร็จสิ้น');
+  context.PD_STATE.saving = false;
+  context._pdSave('ร่าง');
+  assert.equal(payload.status, 'ร่าง');
+});
+
+test('เปิดไฟล์แนบและหน้าพิมพ์ต้องเปิดหน้าต่างตอนกด ไม่ใช่หลัง server ตอบ (Safari บล็อก)', () => {
+  const script = src('Scripts_Professional_Development.html');
+  assert.match(script, /function pdOpenFile\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
+  assert.match(script, /function pdPrintExport\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
+});
