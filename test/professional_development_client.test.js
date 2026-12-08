@@ -437,3 +437,37 @@ test('เปิดไฟล์แนบและหน้าพิมพ์ต�
   assert.match(script, /function pdOpenFile\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
   assert.match(script, /function pdPrintExport\(id\)\{var w=_pdOpenPending\(\);_pdApi/);
 });
+
+test('ปฏิทิน: กิจกรรมพัฒนาวิชาชีพวางตามเวลาไทย หลายวันคลุมถึงวันสุดท้าย และลากย้ายไม่ได้', () => {
+  const cal = src('Scripts_Calendar.html');
+  const start = cal.indexOf('const CAL_PD_COLOR');
+  const end = cal.indexOf('function _calLoadProfessionalDevelopment');
+  assert.ok(start > -1 && end > start, 'ต้องมีตัวแปลงกิจกรรมพัฒนาวิชาชีพในหน้าปฏิทิน');
+  const ctx = { getSessionUser: () => ({ id: 'teacher1', role: 'Teacher' }), window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(cal.slice(start, end) + '\nthis._calPdEvents=_calPdEvents;this._calPdEnabled=_calPdEnabled;', ctx);
+
+  const [one, multi, other] = ctx._calPdEvents([
+    { id: 1, title: 'อบรม A', start: '2026-12-22T13:00', end: '2026-12-22T16:00', mine: true, ownerName: 'ครูหนึ่ง' },
+    { id: 2, title: 'สัมมนา B', start: '2026-12-30T09:00', end: '2027-01-01T16:00', mine: true, ownerName: 'ครูหนึ่ง' },
+    { id: 3, title: 'ประชุม C', start: '2026-12-22T09:00', end: null, mine: false, ownerName: 'ครูสอง' },
+  ]);
+  assert.equal(one.start, '2026-12-22T13:00');
+  assert.equal(one.allDay, false);
+  assert.equal(multi.allDay, true);
+  assert.equal(multi.start, '2026-12-30');
+  assert.equal(multi.end, '2027-01-02', 'end ของ FullCalendar ไม่นับวันสุดท้าย ต้อง +1 วัน');
+  assert.equal(other.title, 'ครูสอง · ประชุม C', 'แอดมิน/ผอ. ต้องเห็นว่าเป็นของใคร');
+  assert.equal(one.title, 'อบรม A');
+  assert.ok([one, multi, other].every(e => e.editable === false && e.extendedProps.pd));
+
+  assert.equal(ctx._calPdEnabled(), false, 'โรงเรียนที่ปิดฟีเจอร์ต้องไม่ยิง RPC');
+  ctx.window.__PSSMS_FEATURES = { professionalDevelopment: true };
+  assert.equal(ctx._calPdEnabled(), true);
+  ctx.getSessionUser = () => ({ id: '01901', role: 'Student' });
+  assert.equal(ctx._calPdEnabled(), false, 'นักเรียนไม่มีพอร์ต');
+
+  assert.match(cal, /const pd = info\.event\.extendedProps && info\.event\.extendedProps\.pd;\s*if \(pd\) \{ _calOpenPdEvent\(pd\); return; \}/,
+    'กดกิจกรรมพัฒนาวิชาชีพต้องไม่เปิดโมดัลแก้ปฏิทินโรงเรียน');
+  assert.match(src('Scripts_Professional_Development.html'), /window\._pdOpenId[\s\S]{0,120}pdEdit\(openId\)/);
+});
