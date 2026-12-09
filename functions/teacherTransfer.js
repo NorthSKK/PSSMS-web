@@ -74,6 +74,21 @@ async function getTeacherLoad([teacherId, term, year]) {
   };
 }
 
+// แถวที่เพิ่งโอนซึ่งชนกับคาบอื่นของครูคนเดียวกัน (วัน+คาบเดียวกัน) · ไม่นับแถวโฮมรูม
+async function _clashes(db, ids) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT ON (a.id) a.id, a.teacher_id, u.full_name AS teacher_name, a.day, a.period,
+            a.level || '/' || a.room AS cls, b.level || '/' || b.room AS other_cls
+       FROM timetable a
+       JOIN timetable b ON b.teacher_id=a.teacher_id AND b.term=a.term AND b.year=a.year
+                       AND b.day=a.day AND b.period=a.period AND b.id<>a.id
+                       AND NOT (UPPER(TRIM(b.subject_code)) IN ('HR','-'))
+       LEFT JOIN users u ON u.username=a.teacher_id
+      WHERE a.id = ANY($1::int[])
+      ORDER BY a.id, b.id`, [ids]);
+  return rows;
+}
+
 async function _receiver(client, toId, fromId, names) {
   const id = String(toId || '').trim();
   if (!id) throw new Error('กรุณาเลือกครูที่รับต่อให้ครบทุกรายการ');
@@ -89,7 +104,7 @@ async function _receiver(client, toId, fromId, names) {
 }
 
 /**
- * payload = { fromId, term, year, deactivate,
+ * payload = { fromId, term, year, deactivate, allowClash,
  *   items: [ {kind:'timetable', rowIds:[...], toId}
  *          | {kind:'homeroom', className:'ม.1/1', toId}
  *          | {kind:'club', clubId, toId} ] }
@@ -105,6 +120,7 @@ async function transferTeacherLoad([payload]) {
 
   const client = await pool.connect();
   const moved = { periods: 0, homeroom: 0, clubs: 0 };
+  const movedIds = [];
   const subs = { reopened: 0, cancelled: 0 };
   let fromName = '';
   try {
@@ -127,6 +143,7 @@ async function transferTeacherLoad([payload]) {
           [toId, ids, fromId, t, y]);
         if (r.rowCount !== ids.length) throw new Error('ตารางสอนเปลี่ยนไประหว่างนี้ กรุณาเลือกครูใหม่แล้วลองอีกครั้ง');
         moved.periods += r.rowCount;
+        movedIds.push(...ids);
       } else if (it.kind === 'homeroom') {
         const cls = String(it.className || '').trim();
         const { rows: own } = await client.query(
@@ -161,6 +178,17 @@ async function transferTeacherLoad([payload]) {
         moved.clubs++;
       } else {
         throw new Error('รายการโอนไม่ถูกต้อง');
+      }
+    }
+
+    // คาบชน: ครูที่รับต่อมีคาบอื่นวัน+คาบเดียวกันอยู่แล้ว · ยอมได้เมื่อแอดมินยืนยัน (allowClash)
+    // เพราะการสับเปลี่ยนหลายคนอาจต้องผ่านจังหวะที่ชนก่อนไปแลกคาบต่อในแท็บแลกตารางสอน
+    if (movedIds.length && !p.allowClash) {
+      const clashes = await _clashes(client, movedIds);
+      if (clashes.length) {
+        const list = clashes.slice(0, 5).map(c =>
+          `${c.teacher_name || c.teacher_id} วัน${c.day} คาบ ${c.period} (${c.cls} กับ ${c.other_cls})`).join(', ');
+        throw new Error(`ครูที่รับต่อมีคาบชน ${clashes.length} คาบ: ${list}${clashes.length > 5 ? ' …' : ''}`);
       }
     }
 
