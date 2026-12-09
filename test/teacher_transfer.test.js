@@ -191,3 +191,25 @@ test('หน้าเว็บ: แท็บโอนคาบสอนมีจ
     assert.match(js, new RegExp(`function ${fn}\\(`), fn);
   }
 });
+
+test('หน้าเว็บ: ตัวเลือกครูต่อท้ายบทบาท แยกบัญชีแอดมินกับบัญชีครูชื่อเดียวกันได้', () => {
+  const vm = require('vm');
+  const js = fs.readFileSync(path.join(__dirname, '../src/Scripts_Admin.html'), 'utf8');
+  const grab = (name) => {
+    const i = js.indexOf(name);
+    const start = js.lastIndexOf('\n', i) + 1;
+    let depth = 0, j = js.indexOf('{', i);
+    for (; j < js.length; j++) { if (js[j] === '{') depth++; else if (js[j] === '}' && --depth === 0) break; }
+    return js.slice(start, j + 2);
+  };
+  const ctx = { _ttoTeachers: [
+    { id: 'u1', name: 'ครูเอ', role: 'ADMIN' }, { id: 'u2', name: 'ครูเอ', role: 'TEACHER' },
+    { id: 'u3', name: 'ครูบี', role: 'TEACHER' }, { id: 'u4', name: 'ครูบี', role: 'TEACHER' },
+  ] };
+  vm.runInNewContext(grab('var _TTO_ROLE_TH') + grab('function _ttoStaffLabel('), ctx);
+  assert.strictEqual(ctx._ttoStaffLabel(ctx._ttoTeachers[0]), 'ครูเอ · แอดมิน');
+  assert.strictEqual(ctx._ttoStaffLabel(ctx._ttoTeachers[1]), 'ครูเอ · ครู');
+  assert.strictEqual(ctx._ttoStaffLabel(ctx._ttoTeachers[2]), 'ครูบี · ครู (u3)');
+  // ตัวเลือกครูที่รับต่อในแต่ละแถวใช้ป้ายนี้ ไม่ใช่ชื่อเปล่า
+  assert.match(js, /_ttoEsc\(_ttoStaffLabel\(t\)\)/);
+});
