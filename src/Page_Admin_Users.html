@@ -261,6 +261,15 @@
               </select>
             </div>
 
+            <div class="col-12 d-none" id="staffStatusFieldContainer">
+              <label class="form-label small fw-medium text-muted">สถานะบุคลากร</label>
+              <select class="form-select" id="inputStaffStatus">
+                <option value="ปกติ">✅ ปกติ (ใช้งานอยู่)</option>
+                <option value="ย้าย/ลาออก">🚪 ย้าย/ลาออก (ปิดบัญชี เข้าระบบไม่ได้ ประวัติเดิมยังอยู่)</option>
+              </select>
+              <div class="form-text">ครูที่ยังมีคาบสอนในเทอมนี้ ให้โอนงานก่อนที่หน้าจัดการตารางสอน แท็บ "เปลี่ยนครูกลางเทอม"</div>
+            </div>
+
             <div class="col-12 d-none">
               <label class="form-label small fw-medium text-muted">Email</label>
               <input type="email" class="form-control" id="inputEmail" value="-">
