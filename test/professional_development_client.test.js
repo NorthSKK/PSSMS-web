@@ -283,8 +283,12 @@ test('ตัวเลขสรุปนับชั่วโมงเฉพา�
 test('หน้าโทรศัพท์ถ่ายรูปหรือเลือกไฟล์แล้วสแกนอัตโนมัติ ยังไม่บันทึกกิจกรรมทันที', async () => {
   const page = src('Page_Professional_Development.html');
   const script = src('Scripts_Professional_Development.html');
-  assert.match(page, /id="pdScanCamera"[^>]*accept="image\/jpeg,image\/png,image\/webp"[^>]*capture="environment"/);
-  assert.match(page, /id="pdScanFile"[^>]*application\/pdf,image\/jpeg,image\/png,image\/webp/);
+  assert.match(page, /id="pdScanCamera"[^>]*accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"[^>]*capture="environment"/);
+  assert.match(page, /id="pdScanFile"[^>]*application\/pdf,image\/jpeg,image\/png,image\/webp,image\/heic/);
+  // รูป iPhone (HEIC) แปลงเป็น JPEG ในเบราว์เซอร์ก่อนสแกน/แนบ — server รับแค่ jpg/png/webp/pdf
+  assert.match(script, /function _pdToJpegIfHeic\(/);
+  assert.match(script, /function _pdPickedScanFile[\s\S]{0,200}_pdToJpegIfHeic\(f\)/);
+  assert.match(script, /function _pdSelectFiles[\s\S]{0,200}_pdToJpegIfHeic/);
   assert.match(page, /ถ่ายรูปเอกสาร/);
   assert.match(page, /ส่งให้ AI อ่านอัตโนมัติ/);
   assert.match(page, /รอแนบเป็นหลักฐานเมื่อบันทึก/);
