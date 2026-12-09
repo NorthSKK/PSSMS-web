@@ -546,6 +546,7 @@ function renderTable(data) {
       var staffName = String(row[2] || '');
       var staffDept = String(row[4] || '');
       var hrClass = _staffHomeroomMap[row[0]] || '';
+      if (String(row[7] || '').trim() === 'ย้าย/ลาออก') roleBadge += ' <span class="badge bg-secondary-subtle text-secondary border border-secondary">ย้าย/ลาออก</span>';
       var hrBadge = hrClass ? '<span class="badge" style="background:var(--p-accent-soft);color:var(--p-accent);border:1px solid var(--p-accent);">' + escapeHtmlSafe(hrClass) + '</span>' : '<span class="text-muted small">—</span>';
       htmlStaff += '<tr><td class="ps-4 text-muted">' + escapeHtmlSafe(staffId) + '</td><td class="fw-bold">' + escapeHtmlSafe(staffName) + '</td><td>' + escapeHtmlSafe(staffDept) + '</td><td class="text-center">' + roleBadge + '</td><td class="text-center">' + hrBadge + '</td><td class="text-end pe-4"><button class="btn btn-sm btn-outline-primary me-1 shadow-none" onclick="openModal(\'edit\',' + jsArgAttr(staffId) + ')"><i class="fas fa-edit"></i></button><button class="btn btn-sm btn-outline-danger shadow-none" onclick="confirmDelete(' + jsArgAttr(staffId) + ')"><i class="fas fa-trash"></i></button></td></tr>';
     });
@@ -694,6 +695,8 @@ function toggleStatusField() {
     if(role === 'Student') statusContainer.classList.remove('d-none');
     else statusContainer.classList.add('d-none');
   }
+  const staffStatusContainer = document.getElementById('staffStatusFieldContainer');
+  if (staffStatusContainer) staffStatusContainer.classList.toggle('d-none', role === 'Student');
   const deptText = document.getElementById('inputDept');
   const deptExec = document.getElementById('inputDeptExec');
   const deptLabel = document.getElementById('deptLabel');
@@ -718,6 +721,7 @@ function openModal(mode, id=null) {
     document.getElementById('userForm').reset();
     document.getElementById('inputUser').disabled = false;
     document.getElementById('inputRole').value = 'Student'; 
+    if (document.getElementById('inputStaffStatus')) document.getElementById('inputStaffStatus').value = 'ปกติ';
   } else {
     document.getElementById('modalTitle').innerHTML = '<i class="fas fa-user-edit me-2"></i>แก้ไขข้อมูลผู้ใช้งาน';
     const user = allUsers.find(r => String(r[0]) === String(id));
@@ -730,7 +734,11 @@ function openModal(mode, id=null) {
       document.getElementById('inputDept').value = user[4];
       if(document.getElementById('inputDeptExec')) document.getElementById('inputDeptExec').value = user[4] || 'ผอ.';
       document.getElementById('inputEmail').value = user[5];
-      if(document.getElementById('inputStatus')) document.getElementById('inputStatus').value = user[7] || "ปกติ";
+      // นักเรียนกับบุคลากรมีสถานะคนละชุด — ช่องเดียวกันเลือกค่าของอีกฝั่งไม่ได้ (.value กลายเป็น '')
+      // เดิมบุคลากรใช้ช่องของนักเรียน แล้วแก้ชื่อครูที่ย้าย/ลาออกไปแล้ว = เปิดบัญชีคืนเงียบ ๆ
+      var _st = user[7] || 'ปกติ';
+      if (document.getElementById('inputStatus')) document.getElementById('inputStatus').value = user[3] === 'Student' ? _st : 'ปกติ';
+      if (document.getElementById('inputStaffStatus')) document.getElementById('inputStaffStatus').value = user[3] === 'Student' ? 'ปกติ' : _st;
       if(document.getElementById('inputStudentNo')) document.getElementById('inputStudentNo').value = user[8] == null ? '' : user[8];
     }
   }
@@ -746,7 +754,9 @@ function saveUser() {
            ? document.getElementById('inputDeptExec').value
            : document.getElementById('inputDept').value,
     email: document.getElementById('inputEmail').value,
-    status: document.getElementById('inputStatus') ? document.getElementById('inputStatus').value : 'ปกติ'
+    status: (document.getElementById('inputRole').value === 'Student'
+              ? (document.getElementById('inputStatus') || {}).value
+              : (document.getElementById('inputStaffStatus') || {}).value) || 'ปกติ'
   };
   if(!form.username || !form.password || !form.fullname) { showAlert("ข้อมูลไม่ครบ"); return; }
   if (form.role === 'Student') {
@@ -767,7 +777,10 @@ function confirmDelete(id) {
   Swal.fire({ title: 'ยืนยันลบ?', text: id, icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก' }).then(r => {
     if (!r.isConfirmed) return;
     showLoader(true);
-    google.script.run.withSuccessHandler(res => { showLoader(false); showAlert(res.message); loadUserData(true); }).deleteUser(id);
+    google.script.run
+      .withSuccessHandler(res => { showLoader(false); showAlert(res.message); loadUserData(true); })
+      .withFailureHandler(err => { showLoader(false); showAlert('❌ ' + (err && err.message || err)); })
+      .deleteUser(id);
   });
 }
 
@@ -1342,6 +1355,9 @@ function initAdminTimetable() {
     .withSuccessHandler(function(teachers) {
       _ttoTeachers = teachers || [];
       ttoPopulateTeacherDropdowns();
+      ttoTransferInit();
+      var _trFrom = document.getElementById('ttoTransferFrom');
+      if (_trFrom && _trFrom.value) ttoTransferLoad();
       // populate viewTeacherID dropdown too
       var sel = document.getElementById('viewTeacherID');
       if (sel) {
@@ -2600,13 +2616,189 @@ function ttoPopulateTeacherDropdowns() {
 }
 
 function ttoSwitchTab(tab, btn) {
-  ['overview','manage','swap','dup'].forEach(function(t) {
+  ['overview','manage','swap','dup','transfer'].forEach(function(t) {
     var el = document.getElementById('ttoTab' + t.charAt(0).toUpperCase() + t.slice(1));
     if (el) el.classList.toggle('d-none', t !== tab);
   });
   document.querySelectorAll('#ttOverviewPage .nav-link').forEach(function(b) { b.classList.remove('active'); });
   if (btn) btn.classList.add('active');
   if (tab === 'dup') ttoCheckDuplicates();
+  if (tab === 'transfer') ttoTransferInit();
+}
+
+// ===== เปลี่ยนครูกลางเทอม =====
+// โอนคาบสอน / ครูที่ปรึกษา / ชุมนุม ของเทอมที่เลือก จากครูคนหนึ่งไปให้ครูคนอื่น
+// แล้วเลือกปิดบัญชี (ย้าย/ลาออก) ได้ในคราวเดียว — server ทำใน transaction เดียว
+var _ttoTransferLoad = null;
+
+function _ttoActiveStaff() {
+  // คนรับต่อ: บุคลากรที่ยังใช้งานอยู่ — ครูก่อน แล้วแอดมิน/ผู้บริหาร
+  return _ttoTeachers.filter(function(t) { return t.active !== false; })
+    .sort(function(a, b) {
+      var ra = a.role === 'TEACHER' ? 0 : 1, rb = b.role === 'TEACHER' ? 0 : 1;
+      return ra - rb || String(a.name).localeCompare(String(b.name), 'th');
+    });
+}
+
+function _ttoFillSelect(el, list, placeholder, excludeId) {
+  var keep = el.value;
+  el.innerHTML = '';
+  var o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = placeholder;
+  el.appendChild(o0);
+  list.forEach(function(t) {
+    if (excludeId && t.id === excludeId) return;
+    var o = document.createElement('option');
+    o.value = t.id;
+    o.textContent = t.name + ' (' + t.id + ')' + (t.role !== 'TEACHER' ? ' · ' + t.role : '');
+    el.appendChild(o);
+  });
+  if (keep) el.value = keep;
+}
+
+function ttoTransferInit() {
+  var from = document.getElementById('ttoTransferFrom');
+  if (!from) return;
+  _ttoFillSelect(from, _ttoActiveStaff(), '-- เลือกครู --');
+  var all = document.getElementById('ttoTransferAll');
+  if (all) _ttoFillSelect(all, _ttoActiveStaff(), '-- เลือกครูที่รับต่อ (ใส่ให้ทุกแถว) --', from.value);
+}
+
+function ttoTransferLoad() {
+  var fromId = document.getElementById('ttoTransferFrom').value;
+  var box = document.getElementById('ttoTransferResult');
+  _ttoTransferLoad = null;
+  var all = document.getElementById('ttoTransferAll');
+  if (all) { all.value = ''; _ttoFillSelect(all, _ttoActiveStaff(), '-- เลือกครูที่รับต่อ (ใส่ให้ทุกแถว) --', fromId); }
+  if (!fromId) {
+    box.innerHTML = '<div class="text-center text-muted p-5"><i class="fas fa-people-arrows fa-2x mb-3 d-block"></i>เลือกครูเพื่อดูงานที่ต้องส่งต่อ</div>';
+    return;
+  }
+  box.innerHTML = _skelCards(2);
+  var term = document.getElementById('ttoTerm').value;
+  var year = document.getElementById('ttoYear').value;
+  google.script.run
+    .withSuccessHandler(function(load) {
+      if (document.getElementById('ttoTransferFrom').value !== fromId) return;
+      _ttoTransferLoad = load;
+      _ttoTransferRender();
+    })
+    .withFailureHandler(function(err) {
+      box.innerHTML = '<div class="alert alert-danger small">' + _ttoEsc(err && err.message || err) + '</div>';
+    })
+    .getTeacherLoad(fromId, term, year);
+}
+
+
+function _ttoTransferRender() {
+  var box = document.getElementById('ttoTransferResult');
+  var L = _ttoTransferLoad;
+  if (!box || !L) return;
+  var fromId = L.teacher.id;
+  var staff = _ttoActiveStaff().filter(function(t) { return t.id !== fromId; });
+  var opts = '<option value="">— ไม่โอน —</option>' + staff.map(function(t) {
+    return '<option value="' + _ttoEsc(t.id) + '">' + _ttoEsc(t.name) + '</option>';
+  }).join('');
+  var dayShort = {'จันทร์':'จ.','อังคาร':'อ.','พุธ':'พ.','พฤหัสบดี':'พฤ.','ศุกร์':'ศ.','เสาร์':'ส.','อาทิตย์':'อา.'};
+  var rows = [];
+  L.groups.forEach(function(g, i) {
+    var slots = g.slots.map(function(s) { return (dayShort[s.day] || s.day) + ' ' + s.period; }).join(', ');
+    rows.push('<tr><td><div class="fw-medium">' + _ttoEsc(g.subjectCode) + ' ' + _ttoEsc(g.subjectName) + '</div>' +
+      '<div class="small text-muted">' + _ttoEsc(g.className) + ' · ' + g.slots.length + ' คาบ/สัปดาห์ · ' + _ttoEsc(slots) + '</div></td>' +
+      '<td style="width:40%"><select class="form-select form-select-sm tto-tr-sel" data-kind="timetable" data-i="' + i + '">' + opts + '</select></td></tr>');
+  });
+  L.homeroom.forEach(function(h, i) {
+    rows.push('<tr><td><div class="fw-medium"><i class="fas fa-home me-1 text-muted"></i>ครูที่ปรึกษา ' + _ttoEsc(h.className) + '</div>' +
+      '<div class="small text-muted">โฮมรูม / กิจกรรมหน้าเสาธง</div></td>' +
+      '<td><select class="form-select form-select-sm tto-tr-sel" data-kind="homeroom" data-i="' + i + '">' + opts + '</select></td></tr>');
+  });
+  L.clubs.forEach(function(c, i) {
+    rows.push('<tr><td><div class="fw-medium"><i class="fas fa-users me-1 text-muted"></i>ชุมนุม ' + _ttoEsc(c.clubName) + '</div>' +
+      '<div class="small text-muted">ครูที่ปรึกษาชุมนุม</div></td>' +
+      '<td><select class="form-select form-select-sm tto-tr-sel" data-kind="club" data-i="' + i + '">' + opts + '</select></td></tr>');
+  });
+  var total = rows.length;
+  var subs = L.futureSubs || {};
+  var subNote = (subs.asSubstitute || subs.ownSlots)
+    ? '<div class="small text-muted mt-1">ถ้าปิดบัญชี: คาบสอนแทนที่จัดให้ครูคนนี้ ' + (subs.asSubstitute || 0) +
+      ' คาบจะกลับไป "รอจัด" · คาบสอนแทนของครูคนนี้เองที่ยังไม่ถึงวัน ' + (subs.ownSlots || 0) + ' คาบจะถูกยกเลิก</div>'
+    : '';
+  box.innerHTML =
+    '<div class="pssms-card mb-3 p-0 overflow-hidden">' +
+      '<div class="pssms-card-header px-3 pt-3"><div class="fw-bold">' + _ttoEsc(L.teacher.name) + '</div>' +
+        '<div class="small text-muted">' + (total ? 'งานในภาคเรียนนี้ ' + total + ' รายการ — เลือกครูที่รับต่อทีละแถว หรือใช้ช่อง "โอนทุกรายการให้" ด้านบน' : 'ไม่มีคาบสอน ที่ปรึกษา หรือชุมนุมในภาคเรียนนี้') + '</div></div>' +
+      (total ? '<div class="table-responsive"><table class="table pssms-table align-middle mb-0"><thead><tr><th>รายการ</th><th>ครูที่รับต่อ</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '') +
+      '<div class="p-3 border-top">' +
+        '<div class="form-check">' +
+          '<input class="form-check-input" type="checkbox" id="ttoTransferDeactivate">' +
+          '<label class="form-check-label" for="ttoTransferDeactivate">ครูคนนี้ <b>ย้าย/ลาออก</b> — ปิดบัญชีหลังโอน (เข้าระบบไม่ได้ ไม่ขึ้นในรายชื่อจัดสอนแทน ประวัติเดิมยังอยู่)</label>' +
+        '</div>' + subNote +
+        '<div class="text-end mt-3"><button class="btn btn-accent btn-sm" id="ttoTransferBtn" onclick="ttoTransferSubmit()"><i class="fas fa-check me-1"></i>ยืนยันโอน</button></div>' +
+      '</div>' +
+    '</div>';
+}
+
+function ttoTransferSetAll(toId) {
+  document.querySelectorAll('#ttoTransferResult .tto-tr-sel').forEach(function(el) { el.value = toId || ''; });
+}
+
+function ttoTransferSubmit() {
+  var L = _ttoTransferLoad;
+  if (!L) return;
+  var items = [], pending = 0, nameOf = {};
+  _ttoTeachers.forEach(function(t) { nameOf[t.id] = t.name; });
+  document.querySelectorAll('#ttoTransferResult .tto-tr-sel').forEach(function(el) {
+    var i = Number(el.dataset.i), kind = el.dataset.kind, toId = el.value;
+    if (!toId) { pending++; return; }
+    if (kind === 'timetable') items.push({ kind: kind, rowIds: L.groups[i].rowIds, toId: toId });
+    else if (kind === 'homeroom') items.push({ kind: kind, className: L.homeroom[i].className, toId: toId });
+    else if (kind === 'club') items.push({ kind: kind, clubId: L.clubs[i].clubId, toId: toId });
+  });
+  var deactivate = !!(document.getElementById('ttoTransferDeactivate') || {}).checked;
+  if (!items.length && !deactivate) {
+    Swal.fire({ icon: 'info', title: 'ยังไม่ได้เลือกครูที่รับต่อ', text: 'เลือกอย่างน้อย 1 แถว' });
+    return;
+  }
+  if (deactivate && pending) {
+    Swal.fire({ icon: 'warning', title: 'ยังโอนไม่ครบ', text: 'จะปิดบัญชีได้ต้องเลือกครูรับต่อให้ครบทุกแถว (เหลือ ' + pending + ' แถว)' });
+    return;
+  }
+  var byTo = {};
+  items.forEach(function(it) { byTo[it.toId] = (byTo[it.toId] || 0) + 1; });
+  var lines = Object.keys(byTo).map(function(id) { return '• ' + _ttoEsc(nameOf[id] || id) + ' รับ ' + byTo[id] + ' รายการ'; });
+  if (deactivate) lines.push('• ปิดบัญชี <b>' + _ttoEsc(L.teacher.name) + '</b> (ย้าย/ลาออก)');
+  if (pending) lines.push('• ไม่โอน ' + pending + ' รายการ (ยังอยู่กับครูเดิม)');
+  Swal.fire({
+    title: 'ยืนยันเปลี่ยนครู?',
+    html: '<div class="text-start small">' + lines.join('<br>') + '</div>',
+    icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก'
+  }).then(function(r) {
+    if (!r.isConfirmed) return;
+    var btn = document.getElementById('ttoTransferBtn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>กำลังโอน'; }
+    google.script.run
+      .withSuccessHandler(function(res) {
+        Swal.fire({ icon: 'success', title: 'เรียบร้อย', text: res && res.message || 'โอนสำเร็จ' });
+        if (deactivate) {
+          _ttoTeachers.forEach(function(t) { if (t.id === L.teacher.id) t.active = false; });
+          document.getElementById('ttoTransferFrom').value = '';
+          ttoTransferInit();
+        }
+        ttoTransferLoad();
+        _ttoReloadAllRows();
+      })
+      .withFailureHandler(function(err) {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check me-1"></i>ยืนยันโอน'; }
+        Swal.fire({ icon: 'error', title: 'โอนไม่สำเร็จ', text: err && err.message || String(err) });
+      })
+      .transferTeacherLoad({
+        fromId: L.teacher.id,
+        term: document.getElementById('ttoTerm').value,
+        year: document.getElementById('ttoYear').value,
+        deactivate: deactivate,
+        items: items
+      });
+  });
 }
 
 function ttoRenderGrid() {

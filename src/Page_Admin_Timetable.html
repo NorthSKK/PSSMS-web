@@ -61,6 +61,11 @@
         <span class="badge bg-danger ms-1 d-none" id="ttoDupBadge">0</span>
       </button>
     </li>
+    <li class="nav-item">
+      <button class="nav-link fw-medium px-3" id="ttoTabTransferBtn" onclick="ttoSwitchTab('transfer',this)">
+        <i class="fas fa-people-arrows me-1"></i>เปลี่ยนครูกลางเทอม
+      </button>
+    </li>
   </ul>
 
   <!-- Tab: ตารางรวมทุกครู -->
@@ -221,6 +226,33 @@
     </div>
     <div id="ttoDupResult">
       <div class="text-center text-muted p-5"><i class="fas fa-search fa-2x mb-3 d-block"></i>กด "ตรวจสอบ" เพื่อค้นหาแถวซ้ำ</div>
+    </div>
+  </div>
+
+  <!-- Tab: เปลี่ยนครูกลางเทอม — โอนคาบสอน/ที่ปรึกษา/ชุมนุม ของภาคเรียนที่เลือกให้ครูคนอื่น -->
+  <div id="ttoTabTransfer" class="d-none">
+    <div class="pssms-card mb-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small fw-medium text-muted">ครูที่ย้าย / ลาออก / ส่งต่องาน</label>
+          <select class="form-select form-select-sm" id="ttoTransferFrom" onchange="ttoTransferLoad()">
+            <option value="">-- เลือกครู --</option>
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small fw-medium text-muted">โอนทุกรายการให้</label>
+          <select class="form-select form-select-sm" id="ttoTransferAll" onchange="ttoTransferSetAll(this.value)">
+            <option value="">-- เลือกครูที่รับต่อ (ใส่ให้ทุกแถว) --</option>
+          </select>
+        </div>
+      </div>
+      <div class="small text-muted mt-2">
+        <i class="fas fa-info-circle me-1"></i>โอนเฉพาะภาคเรียนที่เลือกด้านบน · ประวัติเช็คชื่อและคะแนนของเทอมนี้ตามวิชาไปอยู่กับครูที่รับต่อ · ภาคเรียนก่อน ๆ ไม่เปลี่ยน
+        · ครูใหม่ยังไม่มีในรายชื่อ? เพิ่มบัญชีที่ <a href="#" onclick="loadPage('Page_Admin_Users');return false;">หน้าจัดการผู้ใช้งาน</a> ก่อน
+      </div>
+    </div>
+    <div id="ttoTransferResult">
+      <div class="text-center text-muted p-5"><i class="fas fa-people-arrows fa-2x mb-3 d-block"></i>เลือกครูเพื่อดูงานที่ต้องส่งต่อ</div>
     </div>
   </div>
 

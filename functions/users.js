@@ -3,6 +3,8 @@ const cache = require('../lib/cache');
 const { assertRows, prepareRows, assertNoErrors } = require('../lib/importSpec');
 const { studentNo, classKey, assignStudentNumbers } = require('../lib/studentRoster');
 
+const { STAFF_LEFT } = require('../lib/staffStatus');
+
 function invalidateUsers() {
   cache.delPrefix('all_users');
   cache.delPrefix('students_');
@@ -113,6 +115,18 @@ async function editUser([form]) {
   const u = form || {};
   const username = String(u.username || '').trim();
   if (!username) return { status: 'fail', message: 'ไม่พบ username' };
+  if (String(u.status || '').trim() === STAFF_LEFT && String(u.role || '').toUpperCase() !== 'STUDENT') {
+    // ปิดบัญชีทั้งที่ยังมีคาบในเทอมนี้ = คาบเหล่านั้นไม่มีครูเช็คชื่อทั้งเทอม
+    const { term, year } = await require('./getSystemConfig')();
+    const { rows } = await query(
+      `SELECT (SELECT COUNT(*) FROM timetable WHERE teacher_id=$1 AND term=$2 AND year=$3)::int
+            + (SELECT COUNT(*) FROM club_advisors WHERE teacher_id=$1 AND term=$2 AND year=$3)::int AS n`,
+      [username, String(term || ''), String(year || '')]);
+    if (rows[0].n) {
+      throw new Error(`ครูคนนี้ยังมีคาบสอน/ชุมนุมในภาคเรียนนี้ ${rows[0].n} รายการ — `
+        + 'โอนให้ครูคนอื่นก่อนที่แท็บ "เปลี่ยนครูกลางเทอม" ในหน้าจัดการตารางสอน');
+    }
+  }
 
   const found = await writeRegistrations([registrationForm(u,
     Object.prototype.hasOwnProperty.call(u, 'year') ? String(u.year || '').trim() : undefined)], { editing: true });
@@ -121,8 +135,19 @@ async function editUser([form]) {
   return { status: 'success', message: 'แก้ไขสำเร็จ' };
 }
 
+// `timetable.teacher_id` เป็น FK ON DELETE CASCADE — ลบครูที่มีตารางสอนเมื่อไหร่ คาบของครูคนนั้น
+// ทุกภาคเรียนหายตาม รายงานย้อนหลังหายวิชานั้นไปด้วย จึงกันไว้ แล้วชี้ไปทางที่ถูก
 async function deleteUser([username]) {
-  await query(`DELETE FROM users WHERE username=$1`, [String(username).trim()]);
+  const id = String(username || '').trim();
+  const { rows } = await query(
+    `SELECT (SELECT COUNT(*) FROM timetable WHERE teacher_id=$1)::int AS tt,
+            (SELECT COUNT(*) FROM club_advisors WHERE teacher_id=$1)::int AS clubs`, [id]);
+  if (rows[0].tt || rows[0].clubs) {
+    throw new Error(`ลบไม่ได้: ผู้ใช้นี้มีตารางสอน/ครูที่ปรึกษา/ชุมนุมในระบบ ${rows[0].tt + rows[0].clubs} รายการ `
+      + '(รวมภาคเรียนที่ผ่านมา) การลบจะทำให้ประวัติเหล่านั้นหาย — ถ้าครูย้ายหรือลาออก '
+      + 'ให้ใช้แท็บ "เปลี่ยนครูกลางเทอม" ในหน้าจัดการตารางสอน เพื่อโอนคาบให้ครูคนอื่นแล้วปิดบัญชีแทน');
+  }
+  await query(`DELETE FROM users WHERE username=$1`, [id]);
   invalidateUsers();
   return { status: 'success', message: 'ลบสำเร็จ' };
 }
@@ -160,7 +185,9 @@ async function importTeacherCSV([rows]) {
         `INSERT INTO users(username, password, full_name, role, department, email, status)
          VALUES($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (username) DO UPDATE SET
-           full_name=$3, role=$4, department=$5, email=$6, status=$7`,
+           full_name=$3, role=$4, department=$5, email=$6,
+           -- นำเข้าไฟล์ครูซ้ำต้องไม่เปิดบัญชีครูที่ย้าย/ลาออกไปแล้วกลับมาเงียบ ๆ
+           status=CASE WHEN users.status=$8 THEN users.status ELSE $7 END`,
         [
           r.username,
           r.username,   // รหัสผ่านเริ่มต้น = ชื่อผู้ใช้
@@ -169,6 +196,7 @@ async function importTeacherCSV([rows]) {
           r.department,
           r.email,
           'ปกติ',
+          STAFF_LEFT,
         ]
       );
       count++;

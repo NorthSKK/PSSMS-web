@@ -17,11 +17,12 @@ const TIMETABLE_WRITE_FNS = new Set([
   // substitute slots show up in the teacher's own timetable, so they share its caches
   'assignSubstitute', 'unassignSubstitute', 'confirmSubstitute', 'saveSubstituteAssignment',
   'applyAutoAssign', 'manualCreateAffected', 'deleteSubstituteAssignment', 'deleteLeave',
+  'transferTeacherLoad',
 ]);
 // Functions that invalidate student-list caches on success
 const USER_WRITE_FNS = new Set([
   'addUser', 'editUser', 'deleteUser', 'importStudentCSV', 'importTeacherCSV',
-  'promoteStudentsToNextYear', 'saveScoreGridStudentNumbers',
+  'promoteStudentsToNextYear', 'saveScoreGridStudentNumbers', 'transferTeacherLoad',
 ]);
 
 // Functions callable without a valid session token
@@ -32,6 +33,7 @@ const MANAGEMENT_ONLY = new Set([
   'addUser', 'editUser', 'deleteUser', 'importStudentCSV', 'importTeacherCSV',
   'saveSystemConfig', 'saveCalendarEvent', 'deleteCalendarEvent', 'importCalendarCSV',
   'updateTimetableRow', 'deleteTimetableRow', 'importTimetableCSV', 'swapTimetableTeacher',
+  'getTeacherLoad', 'transferTeacherLoad',
   'setHomeroomTeacher', 'setAllHomeroomTeachers',
   'findDuplicateTimetableRows', 'removeDuplicateTimetableRows',
   'approveLeave', 'rejectLeave', 'assignSubstitute', 'unassignSubstitute', 'manualCreateAffected',
@@ -145,7 +147,7 @@ const READONLY_ALLOWED = new Set([
     'getDeletedProfessionalDevelopmentActivities', 'getProfessionalDevelopmentFileTicket',
     'getProfessionalDevelopmentPeople', 'getProfessionalDevelopmentOptions', 'getProfessionalDevelopmentExport',
     'getProfessionalDevelopmentNotifications', 'getProfessionalDevelopmentCalendar',
-    'getTeachersForTimetable', 'getTodayAttendanceHistory', 'getTodayMorningSummary',
+    'getTeachersForTimetable', 'getTeacherLoad', 'getTodayAttendanceHistory', 'getTodayMorningSummary',
     'getTodoList',
     // Reporting a broken system must remain available while the school is in
     // read-only licence mode. It only relays support data; it cannot change
@@ -161,6 +163,8 @@ const attendance = require('../functions/attendance');
 const students = require('../functions/students');
 const usersWrite = require('../functions/users');
 const timetableAdmin = require('../functions/timetable_admin');
+const teacherTransfer = require('../functions/teacherTransfer');
+const staffStatus = require('../lib/staffStatus');
 const config = require('../functions/config');
 const lessonRecords = require('../functions/lesson_records');
 const scores = require('../functions/scores');
@@ -248,6 +252,8 @@ const handlers = {
   removeDuplicateTimetableRows:    (args) => timetableAdmin.removeDuplicateTimetableRows(args),
   importTimetableCSV:              (args) => timetableAdmin.importTimetableCSV(args),
   swapTimetableTeacher:            (args) => timetableAdmin.swapTimetableTeacher(args),
+  getTeacherLoad:                  (args) => teacherTransfer.getTeacherLoad(args),
+  transferTeacherLoad:             (args) => teacherTransfer.transferTeacherLoad(args),
   teacherUpdateTimetableRow:       (args, user) => timetableAdmin.teacherUpdateTimetableRow(args, user),
   getHomeroomAssignments:          (args) => timetableAdmin.getHomeroomAssignments(args),
   setHomeroomTeacher:              (args) => timetableAdmin.setHomeroomTeacher(args),
@@ -445,6 +451,10 @@ router.post('/:fnName', async (req, res) => {
     } catch {
       return res.json({ __error: 'Token invalid or expired' });
     }
+    // token อายุ 90 วัน — ครูที่ย้าย/ลาออกแล้วต้องใช้ token เดิมต่อไม่ได้
+    if (await staffStatus.isLeft(user && user.id)) {
+      return res.json({ __error: 'บัญชีนี้ถูกปิดแล้ว (ย้าย/ลาออก) — ติดต่อผู้ดูแลระบบ' });
+    }
   }
 
   // ฟีเจอร์นี้เปิดเป็นราย deployment เท่านั้น. ซ่อนเมนูฝั่งหน้าเว็บอย่างเดียวไม่พอ
@@ -497,6 +507,7 @@ router.post('/:fnName', async (req, res) => {
       cache.delPrefix('students_');
       cache.del('all_users_admin');
       cache.del('all_users_redacted');
+      staffStatus.invalidate();
     }
 
     // Issue JWT on successful login

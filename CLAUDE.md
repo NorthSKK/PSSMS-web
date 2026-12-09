@@ -588,6 +588,7 @@ async function fnName([arg1, arg2, arg3]) { ... }
   ไม่ใช่ `res.status` (ต่างจาก write function อื่น)
 - `finalizeGrades(subjectCode, className, term, year)` — **4 args** ทีละ วิชา×ห้อง
   · `getFinalGradePreview(teacherId, term, year)` — 3 args
+- `getTeacherLoad(teacherId, term, year)` — **3 args** · `transferTeacherLoad(payload)` — **1 object**
 - `registerToClub(studentId, clubId)` — **2 args** · `unregisterFromClub(studentId)` — **1 arg**
   ชื่อ/ห้อง/เทอม/ปี **ไม่รับจาก client** — ชื่อกับห้องอ่านสดจาก `users` เทอม/ปีจากค่า active
   ตัวตนผ่าน `resolveStudentId` (นักเรียนลงให้ตัวเองเท่านั้น) · เดิม backend รับ 7 ตัว
@@ -735,6 +736,34 @@ async function fnName([arg1, arg2, arg3]) { ... }
 - แถว `HR` / `-` ขึ้นแถบเตือนใน modal (`#editTimetableOwnerWarn`) ว่าเจ้าของอยู่ที่แท็บ
   ครูที่ปรึกษาประจำชั้น — ระบบสร้างเป็นชุดจันทร์–ศุกร์ แก้ทีละแถวแล้วชุดจะไม่ตรงกัน
 - เทสอยู่ที่ `test/timetable_admin.test.js` (ฝั่ง server + ตรวจ markup ว่ายังเป็น select)
+
+### เปลี่ยนครูกลางเทอม — `functions/teacherTransfer.js`
+
+แท็บที่ 5 ของหน้าจัดการตารางสอน (`#ttoTabTransfer`, `ttoTransferLoad` / `ttoTransferSetAll` /
+`ttoTransferSubmit` ใน `Scripts_Admin.html`) · ทั้งสอง RPC อยู่ใน `MANAGEMENT_ONLY`
+
+| RPC | args | |
+|---|---|---|
+| `getTeacherLoad` | `(teacherId, term, year)` | อ่านอย่างเดียว (`READONLY_ALLOWED`) คืน `{teacher, groups[], homeroom[], clubs[], futureSubs}` |
+| `transferTeacherLoad` | `({fromId, term, year, deactivate, items[]})` | items: `{kind:'timetable',rowIds,toId}` / `{kind:'homeroom',className,toId}` / `{kind:'club',clubId,toId}` |
+
+- **โอน = เปลี่ยน `timetable.teacher_id` ของเทอมที่เลือกเท่านั้น** ใน transaction เดียว
+  ประวัติเช็คชื่อ/คะแนนผูกกับวิชา+ห้อง จึงตามไปอยู่กับครูที่รับต่อเอง · เทอมก่อนไม่แตะ
+  · แถวที่ไม่ใช่ของครูเดิมแล้ว (มีคนแก้ระหว่างนั้น) = ล้มทั้งชุด
+- ครูรับต่อเป็นที่ปรึกษาร่วมห้องนั้น/ชุมนุมนั้นอยู่แล้ว → ลบแถวของครูเดิมแทนการย้าย (ไม่ซ้อน)
+- **`deactivate`** ต้องโอนครบทุกคาบ+ชุมนุมของเทอมก่อน → `users.status='ย้าย/ลาออก'`
+  · คาบสอนแทนที่ยังไม่ถึงวัน: ที่เขาเป็นคนสอนแทน → กลับ `รอจัด` · ของเขาเอง → `รอจัด` ลบ, ที่จัดแล้ว → `ยกเลิก`
+- **สถานะ `ย้าย/ลาออก` (บุคลากรเท่านั้น) แทนการลบครู** — `lib/staffStatus.js`:
+  `checkLogin` ปฏิเสธ, `routes/gas.js` ปฏิเสธ token ที่ออกไปแล้ว (cache 60 วิ ล้างเมื่อ `USER_WRITE_FNS`),
+  ตัวเลือกสอนแทนกรอง `status` อยู่แล้ว · `getTeachersForTimetable` ยังส่งครูที่ปิดแล้วมาพร้อม
+  `active:false` เพื่อให้ตารางเทอมเก่ามีชื่อ — **ตัวเลือก "ครูที่รับต่อ" ต้องกรองเอง**
+- ⚠️ **`deleteUser` ปฏิเสธคนที่มีแถวใน `timetable`/`club_advisors` เทอมไหนก็ได้** —
+  FK `timetable.teacher_id ... ON DELETE CASCADE` ลบตารางสอนทุกเทอมของเขาทิ้งทันที
+  · `editUser` ปฏิเสธการตั้ง `ย้าย/ลาออก` ถ้ายังมีคาบ/ชุมนุมในเทอม active
+  · `importTeacherCSV` ไม่เปิดบัญชีที่ `ย้าย/ลาออก` กลับมา
+- หน้าจัดการผู้ใช้มีช่อง `#inputStaffStatus` แยกจาก `#inputStatus` ของนักเรียน — เดิมบุคลากรใช้
+  ช่องของนักเรียน (ซ่อนอยู่) แก้ชื่อครูที่ปิดแล้ว = ส่ง `ปกติ` กลับไปเปิดบัญชีเงียบ ๆ
+- เทส `test/teacher_transfer.test.js`
 
 ### รายการตั้งค่าเริ่มต้น — `functions/setupChecklist.js`
 
@@ -2393,6 +2422,7 @@ test/
 ├── import.test.js       นำเข้าครู/นักเรียน/ตารางสอน + ห้าม hardcode ชื่อโรงเรียน
 ├── import_client.test.js  parser ฝั่งหน้าเว็บ + เทียบว่าตัดสินตรงกับ server
 ├── timetable_admin.test.js  แก้/ลบคาบเรียน — ช่องว่างต้องถูกปฏิเสธ ไม่ใช่เขียนทับเงียบ ๆ
+├── teacher_transfer.test.js  เปลี่ยนครูกลางเทอม — โอนเฉพาะเทอม, ล้มทั้งชุด, ปิดบัญชี, กันลบครู
 ├── student_clubs.test.js  ลงทะเบียนชุมนุม + ห้ามมี `<script>` ในไฟล์ Page_*.html
 ├── client_guards.test.js  กติกาฝั่งหน้าเว็บที่ไม่มีอะไรจับตอน build (ตัวเริ่มหน้ามีจริง,
 │                          oninput ของช่องคะแนน, ไม่ยิงซ้ำ error สิทธิ์, หน้าล่าสุดผูกกับเจ้าของ,
