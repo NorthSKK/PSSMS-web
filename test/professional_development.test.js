@@ -241,3 +241,25 @@ test('ปฏิทิน: เจ้าของเห็นของตัวเ
   assert.match(await denied('getProfessionalDevelopmentActivity', [oneDay.id], 'admin'), /ไม่พบกิจกรรม/);
   assert.match(await denied('getProfessionalDevelopmentCalendar', [], 'student'), /เฉพาะบุคลากร/);
 });
+
+test('ข้อความ / ลิงก์ที่ได้รับ (เช่นจาก LINE) บันทึกกับกิจกรรมและอ่านคืนได้ · สแกนข้อความเฉพาะบุคลากร', async () => {
+  const note = 'แจ้งครูเข้าอบรม 15 ธ.ค. 2569 ณ สพม.\nรายละเอียด https://example.com/order.pdf';
+  const created = await ok('saveProfessionalDevelopmentActivity', [{
+    title: 'อบรมทดสอบข้อความไลน์', type: 'อบรม', startsAt: '2026-12-15T09:00', status: 'ร่าง', sourceNote: note,
+  }], 'teacher1');
+  let got = await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1');
+  assert.equal(got.sourceNote, note);
+  await ok('saveProfessionalDevelopmentActivity', [{ id: created.id, title: 'อบรมทดสอบข้อความไลน์', type: 'อบรม', startsAt: '2026-12-15T09:00', status: 'ร่าง', sourceNote: '' }], 'teacher1');
+  got = await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1');
+  assert.equal(got.sourceNote, '');
+  const prevKey = process.env.OPENAI_API_KEY;
+  try {
+    process.env.OPENAI_API_KEY = 'sk-test';
+    assert.equal((await ok('getProfessionalDevelopmentOptions', [], 'teacher1')).textScanEnabled, true);
+    delete process.env.OPENAI_API_KEY;
+    assert.equal((await ok('getProfessionalDevelopmentOptions', [], 'teacher1')).textScanEnabled, false);
+  } finally {
+    if (prevKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = prevKey;
+  }
+  await denied('scanProfessionalDevelopmentText', [note], 'student');
+});

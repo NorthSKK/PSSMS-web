@@ -519,14 +519,27 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 เปิดพอร์ตของครูคนอื่น** · ข้อยกเว้นเดียว: `getProfessionalDevelopmentCalendar` (หน้าปฏิทิน) ส่งหัวข้อ/วันเวลา/สถานที่/ชื่อเจ้าของของ**ทุกคน**ให้ Admin/Executive (ผู้ใช้ตัดสิน 2026-12-08) ครูเห็นเฉพาะของตัวเอง ไม่รวม `ยกเลิก`/ถังขยะ · อ่านจากพอร์ตตรง ๆ **ไม่เขียนลง `calendar_events`** (ไม่มีสำเนาให้ค้าง) · วันเวลาแปลงเป็นเวลาไทยฝั่ง SQL · กดกิจกรรมของตัวเอง → `window._pdOpenId` แล้วหน้าพัฒนาวิชาชีพเปิดฟอร์มให้ · ปุ่ม "บันทึกกิจกรรม" ต้องผูกเป็น `function(){_pdSave();}` ไม่ใช่ `_pdSave`
 ตรง ๆ (click event จะกลายเป็น `forcedStatus` แล้วทุกกิจกรรมถูกบันทึกเป็น `ร่าง`) · เปิดไฟล์/พิมพ์
 ต้องเปิดหน้าต่างก่อนยิง RPC (`_pdOpenPending`) — Safari บล็อก `window.open` หลัง await
-· แผง "ถ่ายรูปแล้วให้ AI ช่วยกรอก" (`#pdAiPanel`) ซ่อนเมื่อ `getProfessionalDevelopmentOptions().scanEnabled`
-เป็น false (ไม่มีทั้ง `OPENAI_API_KEY` และ `PD_AI_SCAN_URL`) — ส่งแค่ true/false ห้ามส่งค่า key
+· การ์ด "ถ่ายรูปแล้วให้ AI ช่วยกรอก" (`#pdAiPanel`) **แสดงเสมอ** — เมื่อ `getProfessionalDevelopmentOptions().scanEnabled`
+เป็น false (ไม่มีทั้ง `OPENAI_API_KEY` และ `PD_AI_SCAN_URL`) ซ่อนเฉพาะ `.pd-ai-only` แล้วหัวการ์ดเปลี่ยนเป็น
+"หนังสือเชิญ / คำสั่ง" ช่องข้อความ LINE กับปุ่มเอกสารหลายหน้ายังใช้ได้ — ส่งแค่ true/false ห้ามส่งค่า key
 · หน้ารายการเป็น **1 แถว = 1 กิจกรรม** (`_pdCard` → `.pd-item`) กดชื่อ = แก้ไข (`.pd-item-link` ยืด
 `::after` คลุมทั้งแถว) ส่งออก/ลบอยู่ในเมนู ⋯ · ชิป ชม./คน/ไฟล์ ขึ้นเฉพาะค่าที่ไม่ใช่ 0 · วันเวลาผ่าน
 `_pdRange()` (วันเดียว = ช่วงเวลา, หลายวัน = ช่วงวันที่) ตามเวลาไทยเสมอ · ตัวเลขสรุป `#pdStats`
 (`_pdRenderStats`) คิดจากรายการที่โหลดแล้ว ชั่วโมงนับเฉพาะ `เสร็จสิ้น` · ชิปสถานะ `#pdStatusChips`
 เขียนค่าลง `#pdStatusFilter` ที่ซ่อนอยู่ — ตัวกรองจริงยังอ่านจาก select ตัวนั้น · ⚠️ เมนู ⋯ ต้องมี
 `.pd-item-actions:has(.dropdown-menu.show)` ยก z-index ไม่งั้นปุ่ม ⋯ ของแถวถัดไปทับเมนู
+· **ถ่ายเอกสารหลายหน้า → PDF** (`pdOpenDocScan`) ทำในเบราว์เซอร์ล้วนด้วย `public/docScan.js`
+(ไม่มี library: หาขอบกระดาษด้วย Otsu + ก้อนสว่างใหญ่สุด → warp homography → ปรับพื้นหลังให้ขาว
+→ ประกอบ PDF จาก JPEG เอง) ได้ไฟล์ PDF เดียวต่อชุด นับเป็น 1 ไฟล์ · หาขอบไม่เจอ = ใช้ทั้งภาพ + ป้ายเตือน
+ให้ครูลากมุมเอง · ⚠️ overlay `.pd-ds` ต้องต่อไว้**ใน** `#pdFormModal` ไม่ใช่ `body` ไม่งั้น focus trap
+ของ bootstrap แย่งโฟกัสช่องชื่อไฟล์ · ติ๊กให้ AI อ่านด้วย → PDF ≤10MB ส่งเข้า `_pdScan` ต่อ (ใหญ่กว่านั้นสร้างใหม่ที่ 1600px)
+· **ข้อความ/ลิงก์จาก LINE อยู่ในการ์ด AI ใบเดียวกัน ไม่มีหัวข้อแยก** (ผู้ใช้ขอ 2026-12-09): เก็บที่ `source_note` (≤8000 ตัว) + ปุ่มถ่ายคำสั่งหลายหน้า (PDF ไปรวมกับไฟล์แนบ ตารางไฟล์ไม่มีชนิดแยก) ลิงก์ในนั้นขึ้นเป็นปุ่มกดด้วย
+`createElement` ล้วน · `scanProfessionalDevelopmentText([text])` (TEACHER_ONLY, ไม่อยู่ใน READONLY_ALLOWED)
+ส่งข้อความเป็น `input_text` ให้ OpenAI กรอกฟอร์ม — **AI ไม่เปิดลิงก์** · `textScanEnabled` = มี `OPENAI_API_KEY` เท่านั้น
+· **รูป HEIC จาก iPhone** (`_pdToJpegIfHeic`): ช่องเลือกไฟล์รับ `.heic` แล้วแปลงเป็น JPEG ในเบราว์เซอร์ก่อนสแกน/แนบ/ใส่ตัวสแกนหลายหน้า — server ยังรับแค่ jpg/png/webp/pdf · Safari ถอด HEIC ได้ Chrome/Edge ส่วนใหญ่ไม่ได้ → ขึ้นข้อความบอกทางออก (ไม่ส่งไฟล์ที่อ่านไม่ได้ขึ้นไป) · ถ่ายจากกล้อง/คลังรูปบน iPhone ได้ JPEG อยู่แล้ว ปัญหาเกิดตอนส่งไฟล์ .HEIC เข้าเครื่องคอมแล้วเลือกจากไฟล์
+· **เลขไทย** (๐–๙): prompt สั่งให้แปลงทีละหลักและระวังเลขหน้าตาคล้าย · ข้อความจาก LINE แปลงเป็นเลขอารบิกก่อนส่ง AI
+(`source_note` ที่เก็บยังเป็นต้นฉบับ) · `normalizedScanDate` รับเลขไทย / ชื่อเดือนไทย / พ.ศ. 2 หลักได้ด้วย ·
+เอกสารบอกแค่วันที่ = ใส่ 08:30 (เริ่ม) / 16:30 (สิ้นสุด) พร้อมคำเตือน **ไม่ใช่ 00:00** (เดิมวันสิ้นสุดกลายเป็นเที่ยงคืนต้นวันสุดท้าย)
 
 | Table | Note |
 |---|---|
@@ -2390,7 +2403,8 @@ test/
 ├── license.test.js      สถานะ licence + READONLY_ALLOWED (พิมพ์ ปพ.5 ต้องได้เสมอ)
 ├── media_cards.test.js / media_upload.test.js / storage.test.js
 ├── professional_development.test.js  เวลาไทย, ownership, atomic save, reminder, purge/restore
-├── openai_pdf_scan.test.js  request contract ของ AI PDF scan
+├── openai_pdf_scan.test.js  request contract ของ AI PDF scan + text scan
+├── doc_scan.test.js     หาขอบกระดาษ / warp / ปรับสี / ประกอบ PDF ของ public/docScan.js
 ├── sarabun.test.js      สิทธิ์ทะเบียนสารบรรณ + ไฟล์แนบ
 ├── problem_reports.test.js  แจ้งปัญหา — สิทธิ์แนบไฟล์ + ปลายทางล่มต้องไม่พังทั้งคำขอ
 ├── dev_lock.test.js     ตัวกันสอง process แตะ DB dev พร้อมกัน

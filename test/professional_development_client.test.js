@@ -82,7 +82,10 @@ test('ฟอร์มแสดงไฟล์ที่เลือก ใช้�
   assert.match(page, /id="pdDraftSaveBtn"/);
   assert.match(page, />บันทึกร่าง</);
   assert.match(script, /getProfessionalDevelopmentOptions/);
-  assert.match(script, /aiPanel\.classList\.toggle\('d-none',PD_STATE\.options\.scanEnabled===false\)/);
+  assert.match(script, /#pdAiPanel \.pd-ai-only/);
+  assert.match(page, /id="pdSourceNote"[\s\S]*?<\/section>/);
+  assert.ok(page.indexOf('id="pdSourceNote"') > page.indexOf('id="pdAiPanel"') && page.indexOf('id="pdSourceNote"') < page.indexOf('id="pdInfoHeading"'), 'ช่องข้อความจาก LINE ต้องอยู่ในการ์ด AI');
+  assert.doesNotMatch(page, /pdSourceHeading/);
   assert.match(script, /function _pdRenderSelectedFiles/);
   assert.match(script, /รอแนบหลังบันทึก '\+files\.length\+' ไฟล์/);
   assert.match(script, /pendingFiles=failed\.map/);
@@ -280,8 +283,12 @@ test('ตัวเลขสรุปนับชั่วโมงเฉพา�
 test('หน้าโทรศัพท์ถ่ายรูปหรือเลือกไฟล์แล้วสแกนอัตโนมัติ ยังไม่บันทึกกิจกรรมทันที', async () => {
   const page = src('Page_Professional_Development.html');
   const script = src('Scripts_Professional_Development.html');
-  assert.match(page, /id="pdScanCamera"[^>]*accept="image\/jpeg,image\/png,image\/webp"[^>]*capture="environment"/);
-  assert.match(page, /id="pdScanFile"[^>]*application\/pdf,image\/jpeg,image\/png,image\/webp/);
+  assert.match(page, /id="pdScanCamera"[^>]*accept="image\/jpeg,image\/png,image\/webp,image\/heic,image\/heif"[^>]*capture="environment"/);
+  assert.match(page, /id="pdScanFile"[^>]*application\/pdf,image\/jpeg,image\/png,image\/webp,image\/heic/);
+  // รูป iPhone (HEIC) แปลงเป็น JPEG ในเบราว์เซอร์ก่อนสแกน/แนบ — server รับแค่ jpg/png/webp/pdf
+  assert.match(script, /function _pdToJpegIfHeic\(/);
+  assert.match(script, /function _pdPickedScanFile[\s\S]{0,200}_pdToJpegIfHeic\(f\)/);
+  assert.match(script, /function _pdSelectFiles[\s\S]{0,200}_pdToJpegIfHeic/);
   assert.match(page, /ถ่ายรูปเอกสาร/);
   assert.match(page, /ส่งให้ AI อ่านอัตโนมัติ/);
   assert.match(page, /รอแนบเป็นหลักฐานเมื่อบันทึก/);
