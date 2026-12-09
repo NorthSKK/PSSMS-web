@@ -2626,7 +2626,7 @@ function ttoSwitchTab(tab, btn) {
   if (tab === 'transfer') ttoTransferInit();
 }
 
-// ===== เปลี่ยนครูกลางเทอม =====
+// ===== โอนคาบสอน (ครูลาออก/ย้าย/ปรับภาระ — แบ่งให้หลายคนได้) =====
 // โอนคาบสอน / ครูที่ปรึกษา / ชุมนุม ของเทอมที่เลือก จากครูคนหนึ่งไปให้ครูคนอื่น
 // แล้วเลือกปิดบัญชี (ย้าย/ลาออก) ได้ในคราวเดียว — server ทำใน transaction เดียว
 var _ttoTransferLoad = null;
@@ -2701,23 +2701,36 @@ function _ttoTransferRender() {
   }).join('');
   var dayShort = {'จันทร์':'จ.','อังคาร':'อ.','พุธ':'พ.','พฤหัสบดี':'พฤ.','ศุกร์':'ศ.','เสาร์':'ส.','อาทิตย์':'อา.'};
   var rows = [];
+  var selOpen = '<select class="form-select form-select-sm tto-tr-sel" onchange="_ttoTransferMarkClash()" ';
   L.groups.forEach(function(g, i) {
     var slots = g.slots.map(function(s) { return (dayShort[s.day] || s.day) + ' ' + s.period; }).join(', ');
+    var splitBtn = g.slots.length > 1
+      ? '<button type="button" class="btn btn-link btn-sm p-0 small" onclick="ttoTransferToggleSplit(' + i + ')" id="ttoTrSplitBtn' + i + '">แยกรายคาบ</button>'
+      : '';
     rows.push('<tr><td><div class="fw-medium">' + _ttoEsc(g.subjectCode) + ' ' + _ttoEsc(g.subjectName) + '</div>' +
-      '<div class="small text-muted">' + _ttoEsc(g.className) + ' · ' + g.slots.length + ' คาบ/สัปดาห์ · ' + _ttoEsc(slots) + '</div></td>' +
-      '<td style="width:40%"><select class="form-select form-select-sm tto-tr-sel" data-kind="timetable" data-i="' + i + '">' + opts + '</select></td></tr>');
+      '<div class="small text-muted">' + _ttoEsc(g.className) + ' · ' + g.slots.length + ' คาบ/สัปดาห์ · ' + _ttoEsc(slots) + '</div>' + splitBtn + '</td>' +
+      '<td style="width:40%">' + selOpen + 'data-kind="timetable" data-i="' + i + '">' + opts + '</select>' +
+      '<div class="small text-danger tto-tr-clash d-none"></div></td></tr>');
+    if (g.slots.length > 1) {
+      g.slots.forEach(function(s, j) {
+        rows.push('<tr class="tto-tr-slotrow d-none" data-i="' + i + '"><td class="ps-4 small">' +
+          '<i class="fas fa-level-up-alt fa-rotate-90 me-2 text-muted"></i>' + _ttoEsc(s.day) + ' คาบ ' + _ttoEsc(s.period) + '</td>' +
+          '<td>' + selOpen + 'data-kind="slot" data-i="' + i + '" data-j="' + j + '" disabled>' + opts + '</select>' +
+          '<div class="small text-danger tto-tr-clash d-none"></div></td></tr>');
+      });
+    }
   });
   L.homeroom.forEach(function(h, i) {
     rows.push('<tr><td><div class="fw-medium"><i class="fas fa-home me-1 text-muted"></i>ครูที่ปรึกษา ' + _ttoEsc(h.className) + '</div>' +
       '<div class="small text-muted">โฮมรูม / กิจกรรมหน้าเสาธง</div></td>' +
-      '<td><select class="form-select form-select-sm tto-tr-sel" data-kind="homeroom" data-i="' + i + '">' + opts + '</select></td></tr>');
+      '<td><select class="form-select form-select-sm tto-tr-sel" onchange="_ttoTransferMarkClash()" data-kind="homeroom" data-i="' + i + '">' + opts + '</select></td></tr>');
   });
   L.clubs.forEach(function(c, i) {
     rows.push('<tr><td><div class="fw-medium"><i class="fas fa-users me-1 text-muted"></i>ชุมนุม ' + _ttoEsc(c.clubName) + '</div>' +
       '<div class="small text-muted">ครูที่ปรึกษาชุมนุม</div></td>' +
-      '<td><select class="form-select form-select-sm tto-tr-sel" data-kind="club" data-i="' + i + '">' + opts + '</select></td></tr>');
+      '<td><select class="form-select form-select-sm tto-tr-sel" onchange="_ttoTransferMarkClash()" data-kind="club" data-i="' + i + '">' + opts + '</select></td></tr>');
   });
-  var total = rows.length;
+  var total = L.groups.length + L.homeroom.length + L.clubs.length;
   var subs = L.futureSubs || {};
   var subNote = (subs.asSubstitute || subs.ownSlots)
     ? '<div class="small text-muted mt-1">ถ้าปิดบัญชี: คาบสอนแทนที่จัดให้ครูคนนี้ ' + (subs.asSubstitute || 0) +
@@ -2726,7 +2739,7 @@ function _ttoTransferRender() {
   box.innerHTML =
     '<div class="pssms-card mb-3 p-0 overflow-hidden">' +
       '<div class="pssms-card-header px-3 pt-3"><div class="fw-bold">' + _ttoEsc(L.teacher.name) + '</div>' +
-        '<div class="small text-muted">' + (total ? 'งานในภาคเรียนนี้ ' + total + ' รายการ — เลือกครูที่รับต่อทีละแถว หรือใช้ช่อง "โอนทุกรายการให้" ด้านบน' : 'ไม่มีคาบสอน ที่ปรึกษา หรือชุมนุมในภาคเรียนนี้') + '</div></div>' +
+        '<div class="small text-muted">' + (total ? 'งานในภาคเรียนนี้ ' + total + ' รายการ — เลือกครูที่รับต่อทีละแถว แบ่งให้หลายคนได้ หรือใช้ช่อง "โอนทุกรายการให้" ด้านบน' : 'ไม่มีคาบสอน ที่ปรึกษา หรือชุมนุมในภาคเรียนนี้') + '</div></div>' +
       (total ? '<div class="table-responsive"><table class="table pssms-table align-middle mb-0"><thead><tr><th>รายการ</th><th>ครูที่รับต่อ</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '') +
       '<div class="p-3 border-top">' +
         '<div class="form-check">' +
@@ -2740,20 +2753,94 @@ function _ttoTransferRender() {
 
 function ttoTransferSetAll(toId) {
   document.querySelectorAll('#ttoTransferResult .tto-tr-sel').forEach(function(el) { el.value = toId || ''; });
+  _ttoTransferMarkClash();
+}
+
+// วิชาเดียวกันแบ่งให้หลายคนทีละคาบ — ซ่อนช่องรวมของวิชา แล้วเปิดช่องรายคาบแทน
+function ttoTransferToggleSplit(i) {
+  var box = document.getElementById('ttoTransferResult');
+  var groupSel = box.querySelector('.tto-tr-sel[data-kind="timetable"][data-i="' + i + '"]');
+  var rows = box.querySelectorAll('.tto-tr-slotrow[data-i="' + i + '"]');
+  var on = rows.length && rows[0].classList.contains('d-none');
+  rows.forEach(function(tr) {
+    tr.classList.toggle('d-none', !on);
+    var sel = tr.querySelector('select');
+    sel.disabled = !on;
+    if (on) sel.value = groupSel.value;
+  });
+  groupSel.disabled = on;
+  groupSel.classList.toggle('d-none', on);
+  if (!on) groupSel.value = '';
+  var btn = document.getElementById('ttoTrSplitBtn' + i);
+  if (btn) btn.textContent = on ? 'รวมเป็นรายวิชา' : 'แยกรายคาบ';
+  _ttoTransferMarkClash();
+}
+
+// รายการโอนจากช่องที่เลือก — ช่องที่ถูกปิด (ซ่อนอยู่) ไม่นับ
+function _ttoTransferItems() {
+  var L = _ttoTransferLoad, items = [], pending = 0;
+  document.querySelectorAll('#ttoTransferResult .tto-tr-sel').forEach(function(el) {
+    if (el.disabled) return;
+    var i = Number(el.dataset.i), kind = el.dataset.kind, toId = el.value;
+    if (!toId) { pending++; return; }
+    var it = { kind: kind, toId: toId, el: el };
+    if (kind === 'timetable') { it.rowIds = L.groups[i].rowIds; }
+    else if (kind === 'slot') { it.kind = 'timetable'; it.rowIds = [L.groups[i].slots[Number(el.dataset.j)].id]; }
+    else if (kind === 'homeroom') it.className = L.homeroom[i].className;
+    else if (kind === 'club') it.clubId = L.clubs[i].clubId;
+    items.push(it);
+  });
+  return { items: items, pending: pending };
+}
+
+// คาบชนของครูที่รับต่อ คิดจากตารางรวม (_ttoAllRows) — server ตรวจซ้ำอีกชั้นตอนบันทึก
+function _ttoTransferClashes(items) {
+  var L = _ttoTransferLoad, nameOf = {}, slotOf = {};
+  _ttoTeachers.forEach(function(t) { nameOf[t.id] = t.name; });
+  L.groups.forEach(function(g) { g.slots.forEach(function(s) { slotOf[s.id] = { day: s.day, period: s.period, cls: g.className }; }); });
+  var isHr = function(code) { var c = String(code || '').trim().toUpperCase(); return c === 'HR' || c === '-'; };
+  var taken = {};   // toId|day|period -> ห้องที่สอนอยู่แล้ว
+  _ttoAllRows.forEach(function(r) {
+    var d = r.data;
+    if (isHr(d[0]) || String(d[5]).trim() === L.teacher.id) return;
+    taken[String(d[5]).trim() + '|' + d[6] + '|' + String(d[7])] = d[2] + '/' + d[3];
+  });
+  var out = [];
+  items.forEach(function(it) {
+    if (it.kind !== 'timetable') return;
+    it.rowIds.forEach(function(id) {
+      var s = slotOf[id]; if (!s) return;
+      var k = it.toId + '|' + s.day + '|' + s.period;
+      if (taken[k]) out.push({ el: it.el, text: (nameOf[it.toId] || it.toId) + ' มีสอน ' + taken[k] + ' วัน' + s.day + ' คาบ ' + s.period });
+      else taken[k] = s.cls;
+    });
+  });
+  return out;
+}
+
+function _ttoTransferMarkClash() {
+  if (!_ttoTransferLoad) return;
+  var box = document.getElementById('ttoTransferResult');
+  box.querySelectorAll('.tto-tr-sel').forEach(function(el) {
+    el.classList.remove('is-invalid');
+    var msg = el.parentNode.querySelector('.tto-tr-clash');
+    if (msg) { msg.textContent = ''; msg.classList.add('d-none'); }
+  });
+  _ttoTransferClashes(_ttoTransferItems().items).forEach(function(c) {
+    c.el.classList.add('is-invalid');
+    var msg = c.el.parentNode.querySelector('.tto-tr-clash');
+    if (msg) { msg.textContent = (msg.textContent ? msg.textContent + ' · ' : '') + 'ชน: ' + c.text; msg.classList.remove('d-none'); }
+  });
 }
 
 function ttoTransferSubmit() {
   var L = _ttoTransferLoad;
   if (!L) return;
-  var items = [], pending = 0, nameOf = {};
+  var nameOf = {};
   _ttoTeachers.forEach(function(t) { nameOf[t.id] = t.name; });
-  document.querySelectorAll('#ttoTransferResult .tto-tr-sel').forEach(function(el) {
-    var i = Number(el.dataset.i), kind = el.dataset.kind, toId = el.value;
-    if (!toId) { pending++; return; }
-    if (kind === 'timetable') items.push({ kind: kind, rowIds: L.groups[i].rowIds, toId: toId });
-    else if (kind === 'homeroom') items.push({ kind: kind, className: L.homeroom[i].className, toId: toId });
-    else if (kind === 'club') items.push({ kind: kind, clubId: L.clubs[i].clubId, toId: toId });
-  });
+  var picked = _ttoTransferItems(), pending = picked.pending;
+  var clashes = _ttoTransferClashes(picked.items);
+  var items = picked.items.map(function(it) { var o = Object.assign({}, it); delete o.el; return o; });
   var deactivate = !!(document.getElementById('ttoTransferDeactivate') || {}).checked;
   if (!items.length && !deactivate) {
     Swal.fire({ icon: 'info', title: 'ยังไม่ได้เลือกครูที่รับต่อ', text: 'เลือกอย่างน้อย 1 แถว' });
@@ -2764,14 +2851,28 @@ function ttoTransferSubmit() {
     return;
   }
   var byTo = {};
-  items.forEach(function(it) { byTo[it.toId] = (byTo[it.toId] || 0) + 1; });
-  var lines = Object.keys(byTo).map(function(id) { return '• ' + _ttoEsc(nameOf[id] || id) + ' รับ ' + byTo[id] + ' รายการ'; });
+  items.forEach(function(it) {
+    var n = it.kind === 'timetable' ? it.rowIds.length : 0;
+    var b = byTo[it.toId] || (byTo[it.toId] = { periods: 0, other: 0 });
+    if (n) b.periods += n; else b.other++;
+  });
+  var lines = Object.keys(byTo).map(function(id) {
+    var b = byTo[id], parts = [];
+    if (b.periods) parts.push(b.periods + ' คาบ');
+    if (b.other) parts.push(b.other + ' รายการ (ที่ปรึกษา/ชุมนุม)');
+    return '• ' + _ttoEsc(nameOf[id] || id) + ' รับ ' + parts.join(' + ');
+  });
+  if (clashes.length) {
+    lines.push('<div class="text-danger mt-2"><b>คาบชน ' + clashes.length + ' คาบ</b> — ' +
+      clashes.slice(0, 6).map(function(c) { return _ttoEsc(c.text); }).join('<br>') +
+      '<br>ยืนยันได้ถ้าจะไปสลับเวลาต่อในแท็บ "แลกตารางสอน"</div>');
+  }
   if (deactivate) lines.push('• ปิดบัญชี <b>' + _ttoEsc(L.teacher.name) + '</b> (ย้าย/ลาออก)');
   if (pending) lines.push('• ไม่โอน ' + pending + ' รายการ (ยังอยู่กับครูเดิม)');
   Swal.fire({
-    title: 'ยืนยันเปลี่ยนครู?',
+    title: 'ยืนยันโอนคาบสอน?',
     html: '<div class="text-start small">' + lines.join('<br>') + '</div>',
-    icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก'
+    icon: clashes.length ? 'warning' : 'question', showCancelButton: true, confirmButtonText: clashes.length ? 'ยืนยัน (ยอมให้ชน)' : 'ยืนยัน', cancelButtonText: 'ยกเลิก'
   }).then(function(r) {
     if (!r.isConfirmed) return;
     var btn = document.getElementById('ttoTransferBtn');
@@ -2796,6 +2897,7 @@ function ttoTransferSubmit() {
         term: document.getElementById('ttoTerm').value,
         year: document.getElementById('ttoYear').value,
         deactivate: deactivate,
+        allowClash: clashes.length > 0,
         items: items
       });
   });
