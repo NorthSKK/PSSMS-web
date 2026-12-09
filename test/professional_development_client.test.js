@@ -289,6 +289,10 @@ test('หน้าโทรศัพท์ถ่ายรูปหรือเ�
   assert.match(script, /function _pdToJpegIfHeic\(/);
   assert.match(script, /function _pdPickedScanFile[\s\S]{0,200}_pdToJpegIfHeic\(f\)/);
   assert.match(script, /function _pdSelectFiles[\s\S]{0,200}_pdToJpegIfHeic/);
+  // สแกนหลายหน้าในส่วนไฟล์แนบ (เกียรติบัตร/หลักฐาน) — ไม่มีตัวเลือกให้ AI อ่าน
+  assert.match(page, /id="pdAttachScanBtn"[^>]*onclick="pdOpenDocScan\(false\)"/);
+  assert.match(script, /aiOk&&PD_DS\.fromAi\?/);
+  assert.match(script, /_pdEl\('pdAttachScanBtn'\)/);
   assert.match(page, /ถ่ายรูปเอกสาร/);
   assert.match(page, /ส่งให้ AI อ่านอัตโนมัติ/);
   assert.match(page, /รอแนบเป็นหลักฐานเมื่อบันทึก/);
