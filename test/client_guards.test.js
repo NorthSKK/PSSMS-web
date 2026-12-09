@@ -268,3 +268,15 @@ test('pdf.js ต้องไม่ถูกโหลดตอนเข้าห�
   assert.ok(/GlobalWorkerOptions\.workerSrc/.test(js),
     'ไม่ตั้ง workerSrc แล้ว pdf.js จะวาดไม่ออกบน build ที่แยก worker');
 });
+
+// ── `<script>` ในสตริงของ Scripts_*.html ถูกตัดทิ้งตอนเสิร์ฟ ──────────────────
+//
+// routes/assets.js ลบ `<script...>` / `</script>` ออกจากไฟล์ทั้งไฟล์ รวมถึงที่อยู่ในสตริง
+// หน้าพิมพ์ที่ต่อ `<script>window.onload=...window.print()<\/script>` ไว้จึงเหลือแค่
+// เนื้อโค้ดโผล่เป็นตัวหนังสือท้ายกระดาษ (เจอจริงที่หน้าพิมพ์สอนแทน)
+test('Scripts_*.html ห้ามต่อแท็ก <script> ไว้ในสตริง (โดนตัดตอนเสิร์ฟ)', () => {
+  for (const f of scriptFiles()) {
+    const s = read(f).replace(/^\s*<\/?script[^>]*>\s*$/gim, '');
+    assert.ok(!/<\\\/script>/i.test(s), `${f} มี <\\/script> ในสตริง`);
+  }
+});

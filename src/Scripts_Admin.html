@@ -2538,7 +2538,7 @@ function exportClubsPrint() {
         <button class="btn btn-c" onclick="if(window.parent&&window.parent._closeAdminClubPrintOverlay)window.parent._closeAdminClubPrintOverlay();else window.close();">✕ ปิด</button>
       </div>
       <div class="page">${body}</div>
-      <script>window.onload=()=>window.print();<\/script></body></html>`;
+      </body></html>`;
     let iframe = document.getElementById('adminClubPrintIframe');
     if (!iframe) {
       iframe = document.createElement('iframe');

@@ -1333,7 +1333,7 @@ function tcPrintMembers() {
     + '<div class="ctrl"><button class="btn btn-p" onclick="window.print()">🖨️ พิมพ์</button>'
     + '<button class="btn btn-c" onclick="if(window.parent&&window.parent._closeClubPrintOverlay)window.parent._closeClubPrintOverlay();else window.close();">✕ ปิด</button></div>'
     + '<div class="page">'+body+'</div>'
-    + '<script>window.onload=function(){window.print();}<\/script></body></html>';
+    + '</body></html>';
   let iframe = document.getElementById('clubPrintIframe');
   if (!iframe) {
     iframe = document.createElement('iframe');
