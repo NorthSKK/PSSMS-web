@@ -82,7 +82,10 @@ test('ฟอร์มแสดงไฟล์ที่เลือก ใช้�
   assert.match(page, /id="pdDraftSaveBtn"/);
   assert.match(page, />บันทึกร่าง</);
   assert.match(script, /getProfessionalDevelopmentOptions/);
-  assert.match(script, /aiPanel\.classList\.toggle\('d-none',PD_STATE\.options\.scanEnabled===false\)/);
+  assert.match(script, /#pdAiPanel \.pd-ai-only/);
+  assert.match(page, /id="pdSourceNote"[\s\S]*?<\/section>/);
+  assert.ok(page.indexOf('id="pdSourceNote"') > page.indexOf('id="pdAiPanel"') && page.indexOf('id="pdSourceNote"') < page.indexOf('id="pdInfoHeading"'), 'ช่องข้อความจาก LINE ต้องอยู่ในการ์ด AI');
+  assert.doesNotMatch(page, /pdSourceHeading/);
   assert.match(script, /function _pdRenderSelectedFiles/);
   assert.match(script, /รอแนบหลังบันทึก '\+files\.length\+' ไฟล์/);
   assert.match(script, /pendingFiles=failed\.map/);
