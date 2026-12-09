@@ -799,8 +799,11 @@ function renderAllInOneTable(students, config, existingScores, existingQuals) {
         attText = `<span class="ms-2 fw-bold ${pct < 80 ? 'text-danger' : 'text-success'}" style="font-size: 0.72rem; letter-spacing:-0.3px;"><i class="fas fa-user-clock me-1"></i>${pct}%</span>`;
     }
     // แถวที่ระบบเติมให้แล้วต้องโชว์ 'มส' ในช่อง remark ให้ตรงกับที่อยู่ใน grade_summary
-    // (score_database ยังว่าง เพราะระบบไม่เขียน remark ของครูทับ) ครูแก้ทับได้ตามปกติ
-    if (autoMS && rawRemark === '') remarkVal = 'มส';
+    // (score_database ไม่มี remark ของครู เพราะระบบไม่เขียน remark ของครูทับ) ครูแก้ทับได้ตามปกติ
+    // ⚠️ '-' ก็คือ "ไม่มี remark" เหมือน '' (ตรงกับกติกาใน functions/autoMs.js) — การบันทึก ปพ.5
+    // เขียน '-' ให้ทุกคนที่ช่องนี้ว่าง เดิมเช็คแค่ '' ช่องจึงขึ้น '-' ทั้งที่การ์ดบอกว่าระบบเติม มส. ให้แล้ว
+    // และ autosave รอบถัดไปส่งเกรดตัวเลขไปทับแถว มส. อัตโนมัติจนหายถาวร
+    if (autoMS && (rawRemark === '' || rawRemark === '-')) remarkVal = 'มส';
     
     if (remarkVal === '-') remarkVal = '';
     
