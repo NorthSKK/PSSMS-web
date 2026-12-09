@@ -382,9 +382,11 @@ select.form-select {
 .pd-file-row > i { color:var(--p-accent); }
 .pd-selected-files { display:grid; gap:.35rem; }
 .pd-selected-summary { color:var(--p-accent); font-size:.78rem; font-weight:700; }
-.pd-selected-row { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:center; padding:.4rem .55rem; border:1px solid var(--p-border); border-radius:8px; background:var(--p-dom); color:var(--p-text); font-size:.76rem; }
+.pd-selected-row { display:grid; grid-template-columns:18px minmax(0,1fr) auto; column-gap:.4rem; align-items:center; padding:.4rem .55rem; border:1px solid var(--p-border); border-radius:8px; background:var(--p-dom); color:var(--p-text); font-size:.76rem; }
 .pd-selected-row > i { color:var(--p-accent); }
-.pd-selected-row small { grid-column:2; color:var(--bs-danger); }
+.pd-selected-row > span { overflow-wrap:anywhere; }
+.pd-selected-row > button { grid-column:3; grid-row:1; white-space:nowrap; }
+.pd-selected-row small { grid-column:2 / 4; color:var(--bs-danger); }
 .pd-selected-row.is-error { border-color:color-mix(in srgb,var(--bs-danger) 45%,var(--p-border)); }
 .pd-source-links { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.4rem; }
 .pd-source-link { display:inline-flex; align-items:center; max-width:100%; padding:.2rem .55rem; border-radius:999px; background:var(--p-accent-soft); color:var(--p-accent); font-size:.74rem; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -393,15 +395,16 @@ select.form-select {
 .pd-ds-head { display:flex; align-items:center; gap:.75rem; padding:.75rem 1rem; border-bottom:1px solid var(--p-border); padding-top:max(.75rem, env(safe-area-inset-top)); }
 .pd-ds-body { flex:1; overflow:auto; padding:1rem; }
 .pd-ds-foot { display:grid; gap:.6rem; padding:.75rem 1rem; border-top:1px solid var(--p-border); padding-bottom:max(.75rem, env(safe-area-inset-bottom)); max-width:720px; width:100%; margin:0 auto; }
-.pd-ds-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:.75rem; max-width:960px; margin:0 auto; }
-.pd-ds-tile { display:grid; gap:.35rem; }
-.pd-ds-thumb { position:relative; aspect-ratio:3/4; border:1px solid var(--p-border); border-radius:8px; background:var(--p-dom); display:flex; align-items:center; justify-content:center; overflow:hidden; }
-.pd-ds-thumb img { width:100%; height:100%; object-fit:contain; background:#fff; }
+.pd-ds-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.75rem; max-width:960px; margin:0 auto; }
+.pd-ds-tile { display:grid; gap:.35rem; min-width:0; }
+.pd-ds-thumb { position:relative; width:100%; min-width:0; aspect-ratio:3/4; border:1px solid var(--p-border); border-radius:8px; background:var(--p-dom); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.pd-ds-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#fff; }
 .pd-ds-no { position:absolute; left:6px; top:6px; min-width:22px; height:22px; padding:0 6px; border-radius:11px; background:rgba(15,23,42,.75); color:#fff; font-size:.72rem; display:flex; align-items:center; justify-content:center; }
 .pd-ds-warn { position:absolute; right:6px; top:6px; width:22px; height:22px; border-radius:11px; background:var(--p-warning,#d97706); color:#fff; font-size:.7rem; display:flex; align-items:center; justify-content:center; }
 .pd-ds-tools { display:flex; gap:.25rem; justify-content:center; }
-.pd-ds-tools .btn { padding:.2rem .45rem; }
-.pd-ds-add { aspect-ratio:3/4; border:2px dashed var(--p-border-strong, var(--p-border)); border-radius:8px; display:flex; flex-direction:column; gap:.5rem; align-items:center; justify-content:center; padding:.5rem; text-align:center; }
+.pd-ds .pd-ds-tools .btn { flex:1 1 0; min-width:0; min-height:34px; padding:.2rem 0; font-size:.8rem; }
+.pd-ds-add { aspect-ratio:3/4; border:2px dashed var(--p-border-strong, var(--p-border)); border-radius:8px; display:flex; flex-direction:column; gap:.5rem; align-items:center; justify-content:center; padding:.5rem; text-align:center; min-width:0; }
+.pd-ds-add .btn { max-width:100%; white-space:normal; font-size:.85rem; }
 .pd-ds-modes { display:flex; gap:.4rem; flex-wrap:wrap; }
 .pd-ds-modes .pd-chip { border:1px solid var(--p-border); background:transparent; color:var(--p-text); border-radius:999px; padding:.3rem .8rem; font-size:.8rem; }
 .pd-ds-modes .pd-chip.is-active { background:var(--p-accent); border-color:var(--p-accent); color:#fff; }
