@@ -2631,6 +2631,20 @@ function ttoSwitchTab(tab, btn) {
 // แล้วเลือกปิดบัญชี (ย้าย/ลาออก) ได้ในคราวเดียว — server ทำใน transaction เดียว
 var _ttoTransferLoad = null;
 
+// ป้ายชื่อในตัวเลือกครู — ต่อท้ายบทบาทเสมอ เพราะบางคนมีทั้งบัญชีแอดมินและบัญชีครูชื่อเดียวกัน
+// ชื่อซ้ำกันในบทบาทเดียวกันอีกชั้น → เติมชื่อผู้ใช้ให้แยกออก
+var _TTO_ROLE_TH = { TEACHER: 'ครู', ADMIN: 'แอดมิน', EXECUTIVE: 'ผู้บริหาร' };
+function _ttoStaffLabel(t) {
+  if (!t) return '';
+  var label = t.name + ' · ' + (_TTO_ROLE_TH[t.role] || t.role);
+  var twin = _ttoTeachers.some(function(o) { return o.id !== t.id && o.name === t.name && o.role === t.role; });
+  return twin ? label + ' (' + t.id + ')' : label;
+}
+function _ttoStaffLabelById(id) {
+  var t = _ttoTeachers.find(function(o) { return o.id === id; });
+  return t ? _ttoStaffLabel(t) : id;
+}
+
 function _ttoActiveStaff() {
   // คนรับต่อ: บุคลากรที่ยังใช้งานอยู่ — ครูก่อน แล้วแอดมิน/ผู้บริหาร
   return _ttoTeachers.filter(function(t) { return t.active !== false; })
@@ -2650,7 +2664,7 @@ function _ttoFillSelect(el, list, placeholder, excludeId) {
     if (excludeId && t.id === excludeId) return;
     var o = document.createElement('option');
     o.value = t.id;
-    o.textContent = t.name + ' (' + t.id + ')' + (t.role !== 'TEACHER' ? ' · ' + t.role : '');
+    o.textContent = _ttoStaffLabel(t);
     el.appendChild(o);
   });
   if (keep) el.value = keep;
@@ -2697,7 +2711,7 @@ function _ttoTransferRender() {
   var fromId = L.teacher.id;
   var staff = _ttoActiveStaff().filter(function(t) { return t.id !== fromId; });
   var opts = '<option value="">— ไม่โอน —</option>' + staff.map(function(t) {
-    return '<option value="' + _ttoEsc(t.id) + '">' + _ttoEsc(t.name) + '</option>';
+    return '<option value="' + _ttoEsc(t.id) + '">' + _ttoEsc(_ttoStaffLabel(t)) + '</option>';
   }).join('');
   var dayShort = {'จันทร์':'จ.','อังคาร':'อ.','พุธ':'พ.','พฤหัสบดี':'พฤ.','ศุกร์':'ศ.','เสาร์':'ส.','อาทิตย์':'อา.'};
   var rows = [];
@@ -2796,7 +2810,7 @@ function _ttoTransferItems() {
 // คาบชนของครูที่รับต่อ คิดจากตารางรวม (_ttoAllRows) — server ตรวจซ้ำอีกชั้นตอนบันทึก
 function _ttoTransferClashes(items) {
   var L = _ttoTransferLoad, nameOf = {}, slotOf = {};
-  _ttoTeachers.forEach(function(t) { nameOf[t.id] = t.name; });
+  _ttoTeachers.forEach(function(t) { nameOf[t.id] = _ttoStaffLabel(t); });
   L.groups.forEach(function(g) { g.slots.forEach(function(s) { slotOf[s.id] = { day: s.day, period: s.period, cls: g.className }; }); });
   var isHr = function(code) { var c = String(code || '').trim().toUpperCase(); return c === 'HR' || c === '-'; };
   var taken = {};   // toId|day|period -> ห้องที่สอนอยู่แล้ว
@@ -2837,7 +2851,7 @@ function ttoTransferSubmit() {
   var L = _ttoTransferLoad;
   if (!L) return;
   var nameOf = {};
-  _ttoTeachers.forEach(function(t) { nameOf[t.id] = t.name; });
+  _ttoTeachers.forEach(function(t) { nameOf[t.id] = _ttoStaffLabel(t); });
   var picked = _ttoTransferItems(), pending = picked.pending;
   var clashes = _ttoTransferClashes(picked.items);
   var items = picked.items.map(function(it) { var o = Object.assign({}, it); delete o.el; return o; });
