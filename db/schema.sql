@@ -563,7 +563,7 @@ CREATE TABLE IF NOT EXISTS professional_development_activities (
   id SERIAL PRIMARY KEY, owner_id TEXT NOT NULL, owner_name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL,
   activity_type TEXT NOT NULL CHECK (activity_type IN ('อบรม','สัมมนา','ประชุม','ไปราชการ','ศึกษาดูงาน')),
   starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ, location TEXT NOT NULL DEFAULT '', organizer TEXT NOT NULL DEFAULT '',
-  objective TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '',
+  objective TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '', source_note TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'ร่าง' CHECK (status IN ('ร่าง','เสร็จสิ้น','ยกเลิก')),
   hours NUMERIC(6,2), expenses NUMERIC(12,2), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), deleted_at TIMESTAMPTZ

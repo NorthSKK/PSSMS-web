@@ -69,7 +69,7 @@ async function purgeExpired() {
     } finally { client.release(); }
   }
 }
-function row(r) { return { id:r.id, title:r.title, type:r.activity_type, startsAt:r.starts_at, endsAt:r.ends_at, location:r.location, organizer:r.organizer, objective:r.objective, details:r.details, status:r.status, hours:r.hours == null ? null : Number(r.hours), expenses:r.expenses == null ? null : Number(r.expenses), participantCount:Number(r.participant_count || 0), attachmentCount:Number(r.attachment_count || 0), createdAt:r.created_at, updatedAt:r.updated_at, deletedAt:r.deleted_at || null }; }
+function row(r) { return { id:r.id, title:r.title, type:r.activity_type, startsAt:r.starts_at, endsAt:r.ends_at, location:r.location, organizer:r.organizer, objective:r.objective, details:r.details, sourceNote:r.source_note||'', status:r.status, hours:r.hours == null ? null : Number(r.hours), expenses:r.expenses == null ? null : Number(r.expenses), participantCount:Number(r.participant_count || 0), attachmentCount:Number(r.attachment_count || 0), createdAt:r.created_at, updatedAt:r.updated_at, deletedAt:r.deleted_at || null }; }
 async function details(activity) {
   const [p, f] = await Promise.all([
     query('SELECT id,participant_kind,reference_id,label,role_label,class_name FROM professional_development_participants WHERE activity_id=$1 ORDER BY id',[activity.id]),
@@ -106,16 +106,16 @@ async function saveProfessionalDevelopmentActivity([data], user) {
   await purgeExpired(); const d=data || {}, id=d.id ? activityId(d.id) : null, title=clean(d.title,200), type=clean(d.type,30);
   if (!title) throw new Error('กรุณาระบุชื่อกิจกรรม'); if (!TYPES.includes(type)) throw new Error('ประเภทกิจกรรมไม่ถูกต้อง');
   const starts=toDate(d.startsAt,'วันเริ่ม',true), ends=toDate(d.endsAt,'วันสิ้นสุด'); if (ends && new Date(ends) < new Date(starts)) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม');
-  const values=[title,type,starts,ends,clean(d.location,300),clean(d.organizer,300),clean(d.objective,2000),clean(d.details,6000),STATUSES.includes(d.status)?d.status:'ร่าง',activityHours(d.hours,starts,ends),number(d.expenses,999999999)];
+  const values=[title,type,starts,ends,clean(d.location,300),clean(d.organizer,300),clean(d.objective,2000),clean(d.details,6000),STATUSES.includes(d.status)?d.status:'ร่าง',activityHours(d.hours,starts,ends),number(d.expenses,999999999),clean(d.sourceNote,SOURCE_NOTE_MAX)];
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     let saved;
     if (id) {
       await own(id,user,false,client,true);
-      const r=await client.query(`UPDATE professional_development_activities SET title=$1,activity_type=$2,starts_at=$3,ends_at=$4,location=$5,organizer=$6,objective=$7,details=$8,status=$9,hours=$10,expenses=$11,updated_at=NOW() WHERE id=$12 RETURNING *`,[...values,id]); saved=r.rows[0];
+      const r=await client.query(`UPDATE professional_development_activities SET title=$1,activity_type=$2,starts_at=$3,ends_at=$4,location=$5,organizer=$6,objective=$7,details=$8,status=$9,hours=$10,expenses=$11,source_note=$12,updated_at=NOW() WHERE id=$13 RETURNING *`,[...values,id]); saved=r.rows[0];
     } else {
-      const r=await client.query(`INSERT INTO professional_development_activities(owner_id,owner_name,title,activity_type,starts_at,ends_at,location,organizer,objective,details,status,hours,expenses) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,[idOf(user),await ownerName(user,client),...values]); saved=r.rows[0];
+      const r=await client.query(`INSERT INTO professional_development_activities(owner_id,owner_name,title,activity_type,starts_at,ends_at,location,organizer,objective,details,status,hours,expenses,source_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,[idOf(user),await ownerName(user,client),...values]); saved=r.rows[0];
     }
     await replaceParticipants(saved.id,d.participants,client);
     await client.query('COMMIT');
@@ -128,6 +128,7 @@ async function saveProfessionalDevelopmentActivity([data], user) {
 async function deleteProfessionalDevelopmentActivity([id], user) { await purgeExpired(); const a=await own(id,user); await query('UPDATE professional_development_activities SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1',[a.id]); return {status:'success',message:'ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วัน'}; }
 async function getDeletedProfessionalDevelopmentActivities(_args,user) { await purgeExpired(); const {rows}=await query(`${LIST_SQL} WHERE a.owner_id=$1 AND a.deleted_at IS NOT NULL ORDER BY a.deleted_at DESC`,[idOf(user)]); return rows.map(row); }
 async function restoreProfessionalDevelopmentActivity([id],user) { const a=await own(id,user,true); if (!a.deleted_at) throw new Error('กิจกรรมนี้ไม่ได้อยู่ในถังขยะ'); const restored=await query(`UPDATE professional_development_activities SET deleted_at=NULL,updated_at=NOW() WHERE id=$1 AND deleted_at >= NOW() - INTERVAL '${TRASH_DAYS} days' RETURNING id`,[a.id]); if(!restored.rowCount) throw new Error('กิจกรรมนี้เลยระยะกู้คืน 30 วันแล้ว'); return {status:'success',message:'กู้คืนกิจกรรมแล้ว'}; }
+const SOURCE_NOTE_MAX = 8000;
 const SCAN_DISABLED_MESSAGE = 'โรงเรียนนี้ยังไม่ได้เปิดใช้ AI อ่านเอกสาร — กรอกข้อมูลเองได้ตามปกติ หรือแจ้งผู้ดูแลระบบ';
 function getProfessionalDevelopmentOptions() {
   const uploadEnabled = storage.isConfigured();
@@ -140,6 +141,8 @@ function getProfessionalDevelopmentOptions() {
     uploadDisabledReason: uploadEnabled ? '' : UPLOAD_DISABLED_MESSAGE,
     // บอกแค่เปิด/ปิด ไม่ส่งค่า key ออกไป — หน้าเว็บซ่อนแผง AI เมื่อโรงเรียนไม่ได้ตั้งค่า
     scanEnabled: scanConfigured(),
+    // ข้อความ (เช่นจาก LINE) ส่งให้ OpenAI ตรงเท่านั้น proxy เดิมรับแต่ไฟล์
+    textScanEnabled: Boolean(String(process.env.OPENAI_API_KEY || '').trim()),
   };
 }
 function scanConfigured() {
@@ -255,7 +258,14 @@ function normalizeScanDraft(rawDraft) {
   return { draft, warnings };
 }
 
-async function scanWithOpenAI(file, user) {
+function openAiFilePart(file) {
+  return file.type.ext === 'pdf'
+    ? { type: 'input_file', filename: /\.pdf$/i.test(clean(file.originalname, 255)) ? clean(file.originalname, 255) : 'document.pdf',
+        // Responses expects an inline file as a data URL, not bare base64.
+        file_data: `data:application/pdf;base64,${file.buffer.toString('base64')}` }
+    : { type: 'input_image', image_url: `data:${file.type.mime};base64,${file.buffer.toString('base64')}` };
+}
+async function scanWithOpenAI(part, user) {
   const apiKey = String(process.env.OPENAI_API_KEY || '').trim();
   if (!apiKey) return null;
   const safeId = crypto.createHash('sha256').update(idOf(user)).digest('hex').slice(0, 32);
@@ -269,11 +279,7 @@ async function scanWithOpenAI(file, user) {
       safety_identifier: safeId,
       input: [{ role: 'user', content: [
         { type: 'input_text', text: scanPrompt() },
-        file.type.ext === 'pdf'
-          ? { type: 'input_file', filename: /\.pdf$/i.test(clean(file.originalname, 255)) ? clean(file.originalname, 255) : 'document.pdf',
-              // Responses expects an inline file as a data URL, not bare base64.
-              file_data: `data:application/pdf;base64,${file.buffer.toString('base64')}` }
-          : { type: 'input_image', image_url: `data:${file.type.mime};base64,${file.buffer.toString('base64')}` },
+        part,
       ] }],
       text: { format: { type: 'json_schema', name: 'professional_development_draft', strict: true, schema: PD_DRAFT_SCHEMA } },
     }),
@@ -314,7 +320,7 @@ async function scanProfessionalDevelopmentPdf(file,user) {
   // โรงเรียนที่มี proxy ของตัวเองยังใช้ต่อได้; หากไม่มีให้ใช้ OpenAI โดยตรงเพื่อไม่ต้อง deploy service เพิ่ม.
   const endpoint = String(process.env.PD_AI_SCAN_URL || '').trim();
   if (!endpoint) {
-    const draft = await scanWithOpenAI(scannedFile, user);
+    const draft = await scanWithOpenAI(openAiFilePart(scannedFile), user);
     if (draft) return { status: 'success', ...normalizeScanDraft(draft) };
     throw new Error(SCAN_DISABLED_MESSAGE);
   }
@@ -330,4 +336,13 @@ async function scanProfessionalDevelopmentPdf(file,user) {
   if (!result || typeof result !== 'object') throw new Error('AI สแกนเอกสารส่งผลลัพธ์ไม่ถูกต้อง');
   return { status:'success', ...normalizeScanDraft(result.draft || result) };
 }
-module.exports={getProfessionalDevelopmentCalendar,MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};
+/* ข้อความที่ได้รับทาง LINE (ข้อความ + ลิงก์) — ไม่มีไฟล์ จึงส่งเป็นข้อความล้วน
+   AI ไม่ได้เปิดลิงก์ อ่านเฉพาะตัวอักษรที่วางมา */
+async function scanProfessionalDevelopmentText([text], user) {
+  const body = clean(text, SOURCE_NOTE_MAX);
+  if (body.length < 10) throw new Error('วางข้อความที่ได้รับก่อน แล้วค่อยให้ AI อ่าน');
+  if (!String(process.env.OPENAI_API_KEY || '').trim()) throw new Error(SCAN_DISABLED_MESSAGE);
+  const draft = await scanWithOpenAI({ type: 'input_text', text: 'ข้อความต่อไปนี้คือหนังสือเชิญหรือคำสั่งที่ส่งมาทางแชท (อาจมีลิงก์ปน ไม่ต้องเปิดลิงก์):\n\n' + body }, user);
+  return { status: 'success', ...normalizeScanDraft(draft) };
+}
+module.exports={scanProfessionalDevelopmentText,getProfessionalDevelopmentCalendar,MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};

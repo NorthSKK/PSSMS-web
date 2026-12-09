@@ -386,6 +386,32 @@ select.form-select {
 .pd-selected-row > i { color:var(--p-accent); }
 .pd-selected-row small { grid-column:2; color:var(--bs-danger); }
 .pd-selected-row.is-error { border-color:color-mix(in srgb,var(--bs-danger) 45%,var(--p-border)); }
+.pd-source-links { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.4rem; }
+.pd-source-link { display:inline-flex; align-items:center; max-width:100%; padding:.2rem .55rem; border-radius:999px; background:var(--p-accent-soft); color:var(--p-accent); font-size:.74rem; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* ตัวสแกนเอกสารหลายหน้า — overlay เต็มจออยู่ใน modal ฟอร์ม */
+.pd-ds { position:fixed; inset:0; z-index:1080; display:flex; flex-direction:column; background:var(--p-surface); color:var(--p-text); }
+.pd-ds-head { display:flex; align-items:center; gap:.75rem; padding:.75rem 1rem; border-bottom:1px solid var(--p-border); padding-top:max(.75rem, env(safe-area-inset-top)); }
+.pd-ds-body { flex:1; overflow:auto; padding:1rem; }
+.pd-ds-foot { display:grid; gap:.6rem; padding:.75rem 1rem; border-top:1px solid var(--p-border); padding-bottom:max(.75rem, env(safe-area-inset-bottom)); max-width:720px; width:100%; margin:0 auto; }
+.pd-ds-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:.75rem; max-width:960px; margin:0 auto; }
+.pd-ds-tile { display:grid; gap:.35rem; }
+.pd-ds-thumb { position:relative; aspect-ratio:3/4; border:1px solid var(--p-border); border-radius:8px; background:var(--p-dom); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.pd-ds-thumb img { width:100%; height:100%; object-fit:contain; background:#fff; }
+.pd-ds-no { position:absolute; left:6px; top:6px; min-width:22px; height:22px; padding:0 6px; border-radius:11px; background:rgba(15,23,42,.75); color:#fff; font-size:.72rem; display:flex; align-items:center; justify-content:center; }
+.pd-ds-warn { position:absolute; right:6px; top:6px; width:22px; height:22px; border-radius:11px; background:var(--p-warning,#d97706); color:#fff; font-size:.7rem; display:flex; align-items:center; justify-content:center; }
+.pd-ds-tools { display:flex; gap:.25rem; justify-content:center; }
+.pd-ds-tools .btn { padding:.2rem .45rem; }
+.pd-ds-add { aspect-ratio:3/4; border:2px dashed var(--p-border-strong, var(--p-border)); border-radius:8px; display:flex; flex-direction:column; gap:.5rem; align-items:center; justify-content:center; padding:.5rem; text-align:center; }
+.pd-ds-modes { display:flex; gap:.4rem; flex-wrap:wrap; }
+.pd-ds-modes .pd-chip { border:1px solid var(--p-border); background:transparent; color:var(--p-text); border-radius:999px; padding:.3rem .8rem; font-size:.8rem; }
+.pd-ds-modes .pd-chip.is-active { background:var(--p-accent); border-color:var(--p-accent); color:#fff; }
+.pd-ds-edit { display:flex; justify-content:center; }
+.pd-ds-stage { position:relative; display:inline-block; max-width:100%; touch-action:none; user-select:none; }
+.pd-ds-stage img { display:block; max-width:100%; max-height:calc(100vh - 230px); }
+.pd-ds-stage svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.pd-ds-stage polygon { fill:color-mix(in srgb,var(--p-accent) 18%,transparent); stroke:var(--p-accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
+.pd-ds-handle { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; background:rgba(255,255,255,.9); border:3px solid var(--p-accent); box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:grab; touch-action:none; }
+.pd-ds-handle.is-drag, .pd-ds-handle:focus-visible { transform:scale(1.15); outline:none; background:var(--p-accent); }
 .pd-draft-preview { border:1px solid var(--p-border-strong); border-radius:calc(var(--p-radius) - 2px); padding:.8rem; background:var(--p-surface); }
 .pd-draft-row { display:grid; grid-template-columns:minmax(100px,28%) minmax(0,1fr); gap:.75rem; padding:.35rem 0; border-bottom:1px solid var(--p-border); font-size:.76rem; }
 .pd-draft-row span { color:var(--p-text-muted); }

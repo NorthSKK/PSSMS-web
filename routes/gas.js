@@ -87,6 +87,7 @@ const TEACHER_ONLY = new Set([
   'getProfessionalDevelopmentNotifications', 'markProfessionalDevelopmentNotificationRead',
   // ปฏิทิน: ข้อยกเว้นเดียว — Admin/Executive เห็นหัวข้อ+วันเวลาของทุกคน (ไม่ใช่รายละเอียด/ไฟล์)
   'getProfessionalDevelopmentCalendar',
+  'scanProfessionalDevelopmentText',
 ]);
 
 // ข้อมูลภาพรวมทั้งโรงเรียน — Management เท่านั้น
@@ -350,6 +351,7 @@ const handlers = {
   getProfessionalDevelopmentPeople: (args, user) => professionalDevelopment.getProfessionalDevelopmentPeople(args, user),
   getProfessionalDevelopmentExport: (args, user) => professionalDevelopment.getProfessionalDevelopmentExport(args, user),
   getProfessionalDevelopmentCalendar: (args, user) => professionalDevelopment.getProfessionalDevelopmentCalendar(args, user),
+  scanProfessionalDevelopmentText: (args, user) => professionalDevelopment.scanProfessionalDevelopmentText(args, user),
   getProfessionalDevelopmentNotifications: (args, user) => professionalDevelopment.getProfessionalDevelopmentNotifications(args, user),
   markProfessionalDevelopmentNotificationRead: (args, user) => professionalDevelopment.markProfessionalDevelopmentNotificationRead(args, user),
 

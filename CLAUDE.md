@@ -527,6 +527,14 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 (`_pdRenderStats`) คิดจากรายการที่โหลดแล้ว ชั่วโมงนับเฉพาะ `เสร็จสิ้น` · ชิปสถานะ `#pdStatusChips`
 เขียนค่าลง `#pdStatusFilter` ที่ซ่อนอยู่ — ตัวกรองจริงยังอ่านจาก select ตัวนั้น · ⚠️ เมนู ⋯ ต้องมี
 `.pd-item-actions:has(.dropdown-menu.show)` ยก z-index ไม่งั้นปุ่ม ⋯ ของแถวถัดไปทับเมนู
+· **ถ่ายเอกสารหลายหน้า → PDF** (`pdOpenDocScan`) ทำในเบราว์เซอร์ล้วนด้วย `public/docScan.js`
+(ไม่มี library: หาขอบกระดาษด้วย Otsu + ก้อนสว่างใหญ่สุด → warp homography → ปรับพื้นหลังให้ขาว
+→ ประกอบ PDF จาก JPEG เอง) ได้ไฟล์ PDF เดียวต่อชุด นับเป็น 1 ไฟล์ · หาขอบไม่เจอ = ใช้ทั้งภาพ + ป้ายเตือน
+ให้ครูลากมุมเอง · ⚠️ overlay `.pd-ds` ต้องต่อไว้**ใน** `#pdFormModal` ไม่ใช่ `body` ไม่งั้น focus trap
+ของ bootstrap แย่งโฟกัสช่องชื่อไฟล์ · ติ๊กให้ AI อ่านด้วย → PDF ≤10MB ส่งเข้า `_pdScan` ต่อ (ใหญ่กว่านั้นสร้างใหม่ที่ 1600px)
+· **ข้อความ/ลิงก์จาก LINE** เก็บที่ `source_note` (≤8000 ตัว) ลิงก์ในนั้นขึ้นเป็นปุ่มกดด้วย
+`createElement` ล้วน · `scanProfessionalDevelopmentText([text])` (TEACHER_ONLY, ไม่อยู่ใน READONLY_ALLOWED)
+ส่งข้อความเป็น `input_text` ให้ OpenAI กรอกฟอร์ม — **AI ไม่เปิดลิงก์** · `textScanEnabled` = มี `OPENAI_API_KEY` เท่านั้น
 
 | Table | Note |
 |---|---|
@@ -2390,7 +2398,8 @@ test/
 ├── license.test.js      สถานะ licence + READONLY_ALLOWED (พิมพ์ ปพ.5 ต้องได้เสมอ)
 ├── media_cards.test.js / media_upload.test.js / storage.test.js
 ├── professional_development.test.js  เวลาไทย, ownership, atomic save, reminder, purge/restore
-├── openai_pdf_scan.test.js  request contract ของ AI PDF scan
+├── openai_pdf_scan.test.js  request contract ของ AI PDF scan + text scan
+├── doc_scan.test.js     หาขอบกระดาษ / warp / ปรับสี / ประกอบ PDF ของ public/docScan.js
 ├── sarabun.test.js      สิทธิ์ทะเบียนสารบรรณ + ไฟล์แนบ
 ├── problem_reports.test.js  แจ้งปัญหา — สิทธิ์แนบไฟล์ + ปลายทางล่มต้องไม่พังทั้งคำขอ
 ├── dev_lock.test.js     ตัวกันสอง process แตะ DB dev พร้อมกัน
