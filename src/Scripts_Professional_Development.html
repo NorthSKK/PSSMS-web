@@ -42,10 +42,11 @@ function pdEdit(id) { _pdApi('getProfessionalDevelopmentActivity',[id],function(
 function pdDelete(id){var go=function(){_pdApi('deleteProfessionalDevelopmentActivity',[id],function(res){if(res&&res.status==='success'){_pdToast(res.message,'success');_pdLoad();}});};if(window.Swal)Swal.fire({title:'ย้ายไปถังขยะ?',text:'กู้คืนได้ภายใน 30 วัน',icon:'warning',showCancelButton:true,confirmButtonText:'ย้าย',cancelButtonText:'ยกเลิก',confirmButtonColor:'#dc3545'}).then(function(r){if(r.isConfirmed)go();});else if(confirm('ย้ายกิจกรรมนี้ไปถังขยะ? กู้คืนได้ภายใน 30 วัน'))go();}
 function pdRestore(id){_pdApi('restoreProfessionalDevelopmentActivity',[id],function(res){if(res&&res.status==='success'){_pdToast(res.message,'success');_pdLoad();}});}
 
-function _pdOpenForm(a){PD_STATE.participants=(a&&a.participants||[]).map(function(p){return{kind:p.kind,referenceId:p.referenceId,label:p.label,role:p.role||'',className:p.className||''};});PD_STATE.attachments=(a&&a.attachments||[]).slice();PD_STATE.pendingFiles=[];PD_STATE.uploadFailures=[];PD_STATE.draft=null;PD_STATE.scanWarnings=[];PD_STATE.draftUndo=null;PD_STATE.scanFile=null;PD_STATE.scanSeq++;PD_STATE.scanning=false;PD_STATE.scanAppliedOnce=false;PD_STATE.scannedEvidence=null;PD_STATE.optionsLoaded=false;PD_STATE.saving=false;var modalEl=_pdEl('pdFormModal');PD_STATE.modal=bootstrap.Modal.getOrCreateInstance(modalEl);_pdEl('pdFormTitle').textContent=a?'แก้ไขกิจกรรมพัฒนาวิชาชีพ':'เพิ่มกิจกรรมพัฒนาวิชาชีพ';_pdEl('pdId').value=a?a.id:'';[['pdTitle','title'],['pdLocation','location'],['pdOrganizer','organizer'],['pdObjective','objective'],['pdDetails','details'],['pdHours','hours'],['pdExpenses','expenses']].forEach(function(x){_pdEl(x[0]).value=a&&a[x[1]]!=null?a[x[1]]:'';});_pdEl('pdType').value=a?a.type:'อบรม';_pdEl('pdStatus').value=a?a.status:'ร่าง';_pdEl('pdStartsAt').value=_pdDateInput(a&&a.startsAt);_pdEl('pdEndsAt').value=_pdDateInput(a&&a.endsAt);_pdSetHoursHint(false);['pdStartsAt','pdEndsAt'].forEach(function(id){_pdEl(id).oninput=_pdRecalculateHours;_pdEl(id).onchange=_pdRecalculateHours;});_pdEl('pdHours').oninput=function(){_pdSetHoursHint(false);};['pdAttachFiles','pdScanFile','pdScanCamera','pdExternalName','pdExternalRole','pdPeopleSearch'].forEach(function(id){var el=_pdEl(id);if(el)el.value='';});_pdEl('pdClassNames').innerHTML='<option value="">ทุกห้อง</option>';_pdEl('pdScanStatus').textContent='';_pdEl('pdScanBtn').classList.add('d-none');_pdEl('pdFormError').classList.add('d-none');['pdTitle','pdStartsAt','pdEndsAt'].forEach(function(id){_pdEl(id).classList.remove('is-invalid');});_pdProgress(false);_pdSetSaveBusy(false);_pdSetScanBusy(false);_pdRenderDraft();_pdRenderParticipants();_pdRenderAttachments();_pdRenderSelectedFiles();_pdEl('pdLoadPeopleBtn').onclick=_pdLoadPeople;_pdEl('pdSelectVisibleBtn').onclick=function(){_pdToggleVisible(true);};_pdEl('pdClearVisibleBtn').onclick=function(){_pdToggleVisible(false);};_pdEl('pdPeopleSearch').oninput=_pdRenderPeople;_pdEl('pdClassNames').onchange=function(){_pdLoadPeople(false);};_pdEl('pdAddPersonBtn').onclick=_pdAddPerson;_pdEl('pdAddExternalBtn').onclick=_pdAddExternal;_pdEl('pdSaveBtn').onclick=function(){_pdSave();};_pdEl('pdDraftSaveBtn').onclick=function(){_pdSave('ร่าง');};_pdEl('pdUploadBtn').onclick=_pdUpload;_pdEl('pdAttachFiles').onchange=_pdSelectFiles;_pdEl('pdScanFile').onchange=_pdPickedScanFile;_pdEl('pdScanCamera').onchange=_pdPickedScanFile;_pdEl('pdScanBtn').onclick=_pdScan;PD_STATE.modal.show();_pdLoadPeople(true);_pdLoadOptions();}
-function _pdLoadOptions(){_pdApi('getProfessionalDevelopmentOptions',[],function(res){PD_STATE.options=res||PD_STATE.options;PD_STATE.optionsLoaded=true;var enabled=PD_STATE.options.uploadEnabled!==false,input=_pdEl('pdAttachFiles'),button=_pdEl('pdUploadBtn'),help=_pdEl('pdFileHelp');input.disabled=!enabled;button.disabled=!enabled;var aiPanel=_pdEl('pdAiPanel');if(aiPanel)aiPanel.classList.toggle('d-none',PD_STATE.options.scanEnabled===false);if(help)help.textContent=enabled?'เลือกพร้อมกันได้หลายไฟล์ · '+(PD_STATE.options.allowedLabel||'PDF, JPG, PNG, WEBP หรือ DOCX')+' · ไม่เกิน '+Number(PD_STATE.options.maxUploadMB||25)+' MB ต่อไฟล์ · สูงสุด '+Number(PD_STATE.options.maxFilesPerActivity||10)+' ไฟล์ต่อกิจกรรม':(PD_STATE.options.uploadDisabledReason||'ยังไม่เปิดใช้งานการแนบไฟล์');_pdMaybeQueueScanEvidence();_pdRenderSelectedFiles();},function(e){PD_STATE.optionsLoaded=true;_pdToast('ตรวจสอบระบบแนบไฟล์ไม่สำเร็จ: '+_pdErr(e),'warning');});}
+function _pdOpenForm(a){if(typeof _pdDsReset==='function')_pdDsReset();PD_STATE.participants=(a&&a.participants||[]).map(function(p){return{kind:p.kind,referenceId:p.referenceId,label:p.label,role:p.role||'',className:p.className||''};});PD_STATE.attachments=(a&&a.attachments||[]).slice();PD_STATE.pendingFiles=[];PD_STATE.uploadFailures=[];PD_STATE.draft=null;PD_STATE.scanWarnings=[];PD_STATE.draftUndo=null;PD_STATE.scanFile=null;PD_STATE.scanSeq++;PD_STATE.scanning=false;PD_STATE.scanAppliedOnce=false;PD_STATE.scannedEvidence=null;PD_STATE.optionsLoaded=false;PD_STATE.saving=false;var modalEl=_pdEl('pdFormModal');PD_STATE.modal=bootstrap.Modal.getOrCreateInstance(modalEl);_pdEl('pdFormTitle').textContent=a?'แก้ไขกิจกรรมพัฒนาวิชาชีพ':'เพิ่มกิจกรรมพัฒนาวิชาชีพ';_pdEl('pdId').value=a?a.id:'';[['pdTitle','title'],['pdLocation','location'],['pdOrganizer','organizer'],['pdObjective','objective'],['pdDetails','details'],['pdHours','hours'],['pdExpenses','expenses']].forEach(function(x){_pdEl(x[0]).value=a&&a[x[1]]!=null?a[x[1]]:'';});_pdEl('pdType').value=a?a.type:'อบรม';_pdEl('pdSourceNote').value=a&&a.sourceNote||'';_pdEl('pdSourceNote').oninput=_pdRenderSourceLinks;_pdRenderSourceLinks();_pdEl('pdTextScanBtn').onclick=_pdScanText;PD_STATE.scanText='';_pdEl('pdStatus').value=a?a.status:'ร่าง';_pdEl('pdStartsAt').value=_pdDateInput(a&&a.startsAt);_pdEl('pdEndsAt').value=_pdDateInput(a&&a.endsAt);_pdSetHoursHint(false);['pdStartsAt','pdEndsAt'].forEach(function(id){_pdEl(id).oninput=_pdRecalculateHours;_pdEl(id).onchange=_pdRecalculateHours;});_pdEl('pdHours').oninput=function(){_pdSetHoursHint(false);};['pdAttachFiles','pdScanFile','pdScanCamera','pdExternalName','pdExternalRole','pdPeopleSearch'].forEach(function(id){var el=_pdEl(id);if(el)el.value='';});_pdEl('pdClassNames').innerHTML='<option value="">ทุกห้อง</option>';_pdEl('pdScanStatus').textContent='';_pdEl('pdScanBtn').classList.add('d-none');_pdEl('pdFormError').classList.add('d-none');['pdTitle','pdStartsAt','pdEndsAt'].forEach(function(id){_pdEl(id).classList.remove('is-invalid');});_pdProgress(false);_pdSetSaveBusy(false);_pdSetScanBusy(false);_pdRenderDraft();_pdRenderParticipants();_pdRenderAttachments();_pdRenderSelectedFiles();_pdEl('pdLoadPeopleBtn').onclick=_pdLoadPeople;_pdEl('pdSelectVisibleBtn').onclick=function(){_pdToggleVisible(true);};_pdEl('pdClearVisibleBtn').onclick=function(){_pdToggleVisible(false);};_pdEl('pdPeopleSearch').oninput=_pdRenderPeople;_pdEl('pdClassNames').onchange=function(){_pdLoadPeople(false);};_pdEl('pdAddPersonBtn').onclick=_pdAddPerson;_pdEl('pdAddExternalBtn').onclick=_pdAddExternal;_pdEl('pdSaveBtn').onclick=function(){_pdSave();};_pdEl('pdDraftSaveBtn').onclick=function(){_pdSave('ร่าง');};_pdEl('pdUploadBtn').onclick=_pdUpload;_pdEl('pdAttachFiles').onchange=_pdSelectFiles;_pdEl('pdScanFile').onchange=_pdPickedScanFile;_pdEl('pdScanCamera').onchange=_pdPickedScanFile;_pdEl('pdScanBtn').onclick=_pdScan;PD_STATE.modal.show();_pdLoadPeople(true);_pdLoadOptions();}
+function _pdLoadOptions(){_pdApi('getProfessionalDevelopmentOptions',[],function(res){PD_STATE.options=res||PD_STATE.options;PD_STATE.optionsLoaded=true;var enabled=PD_STATE.options.uploadEnabled!==false,input=_pdEl('pdAttachFiles'),button=_pdEl('pdUploadBtn'),help=_pdEl('pdFileHelp');input.disabled=!enabled;button.disabled=!enabled;var aiOn=PD_STATE.options.scanEnabled!==false;document.querySelectorAll('#pdAiPanel .pd-ai-only').forEach(function(x){x.classList.toggle('d-none',!aiOn);});var aiH=_pdEl('pdAiHeading'),aiS=_pdEl('pdAiSub');if(aiH)aiH.textContent=aiOn?'ถ่ายรูปแล้วให้ AI ช่วยกรอก':'หนังสือเชิญ / คำสั่ง';if(aiS)aiS.textContent=aiOn?'มีหนังสือเชิญหรือคำสั่ง? ถ่ายรูปหรือวางข้อความจาก LINE แล้วระบบเติมข้อมูลให้ · ตรวจก่อนบันทึก':'วางข้อความ/ลิงก์จาก LINE หรือถ่ายเอกสารหลายหน้ารวมเป็น PDF แนบไว้กับกิจกรรม';var textBtn=_pdEl('pdTextScanBtn');if(textBtn)textBtn.classList.toggle('d-none',!PD_STATE.options.textScanEnabled);if(help)help.textContent=enabled?'เลือกพร้อมกันได้หลายไฟล์ · '+(PD_STATE.options.allowedLabel||'PDF, JPG, PNG, WEBP หรือ DOCX')+' · ไม่เกิน '+Number(PD_STATE.options.maxUploadMB||25)+' MB ต่อไฟล์ · สูงสุด '+Number(PD_STATE.options.maxFilesPerActivity||10)+' ไฟล์ต่อกิจกรรม':(PD_STATE.options.uploadDisabledReason||'ยังไม่เปิดใช้งานการแนบไฟล์');_pdMaybeQueueScanEvidence();_pdRenderSelectedFiles();},function(e){PD_STATE.optionsLoaded=true;_pdToast('ตรวจสอบระบบแนบไฟล์ไม่สำเร็จ: '+_pdErr(e),'warning');});}
 function _pdSameFile(a,b){return a===b||!!(a&&b&&a.name===b.name&&a.size===b.size&&a.lastModified===b.lastModified);}
-function _pdSelectFiles(){var picked=Array.prototype.slice.call(_pdEl('pdAttachFiles').files||[]),limit=Number(PD_STATE.options.maxFilesPerActivity||10),room=Math.max(0,limit-PD_STATE.attachments.length-PD_STATE.pendingFiles.length);PD_STATE.uploadFailures=[];picked.forEach(function(f){if(PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);}))return;if(room>0){PD_STATE.pendingFiles.push(f);room--;}else _pdToast('เลือกได้สูงสุด '+limit+' ไฟล์ต่อกิจกรรม','warning');});_pdEl('pdAttachFiles').value='';_pdRenderSelectedFiles();}
+function _pdSelectFiles(){var raw=Array.prototype.slice.call(_pdEl('pdAttachFiles').files||[]);_pdEl('pdAttachFiles').value='';Promise.all(raw.map(function(f){return _pdToJpegIfHeic(f).catch(function(err){_pdToast(f.name+': '+_pdErr(err),'warning');return null;});})).then(function(list){_pdAddPicked(list.filter(Boolean));});}
+function _pdAddPicked(picked){var limit=Number(PD_STATE.options.maxFilesPerActivity||10),room=Math.max(0,limit-PD_STATE.attachments.length-PD_STATE.pendingFiles.length);PD_STATE.uploadFailures=[];picked.forEach(function(f){if(PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);}))return;if(room>0){PD_STATE.pendingFiles.push(f);room--;}else _pdToast('เลือกได้สูงสุด '+limit+' ไฟล์ต่อกิจกรรม','warning');});_pdEl('pdAttachFiles').value='';_pdRenderSelectedFiles();}
 function pdRemovePendingFile(index){var file=PD_STATE.pendingFiles.splice(index,1)[0];if(file&&_pdSameFile(file,PD_STATE.scannedEvidence))PD_STATE.scannedEvidence=null;PD_STATE.uploadFailures=(PD_STATE.uploadFailures||[]).filter(function(x){return x.file!==file;});_pdRenderSelectedFiles();}
 function _pdMaybeQueueScanEvidence(){var f=PD_STATE.scannedEvidence;if(!f||!PD_STATE.optionsLoaded||PD_STATE.options.uploadEnabled===false)return;if(!/^image\/(jpeg|png|webp)$/.test(f.type))return;if(PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);})){PD_STATE.scannedEvidence=null;return;}var limit=Number(PD_STATE.options.maxFilesPerActivity||10),max=Number(PD_STATE.options.maxUploadMB||25)*1024*1024;if(f.size<=max&&PD_STATE.attachments.length+PD_STATE.pendingFiles.length<limit){PD_STATE.pendingFiles.push(f);PD_STATE.scannedEvidence=null;_pdRenderSelectedFiles();}}
 function _pdRenderSelectedFiles(){var box=_pdEl('pdSelectedFiles');if(!box)return;var files=PD_STATE.pendingFiles||[],errors=PD_STATE.uploadFailures||[];if(!files.length){box.innerHTML='<span class="small text-muted">ยังไม่ได้เลือกไฟล์ใหม่</span>';return;}box.innerHTML='<div class="pd-selected-summary"><i class="fas fa-layer-group me-1"></i>รอแนบหลังบันทึก '+files.length+' ไฟล์</div>'+files.map(function(f,i){var failed=errors.filter(function(x){return x.file===f;})[0];return'<div class="pd-selected-row '+(failed?'is-error':'')+'"><i class="fas '+(failed?'fa-circle-exclamation':/^image\//.test(f.type)?'fa-image':'fa-file')+'"></i><span>'+_pdEsc(f.name)+'</span>'+(failed?'<small>'+_pdEsc(failed.reason)+'</small>':'')+'<button type="button" class="btn btn-soft btn-sm" onclick="pdRemovePendingFile('+i+')" aria-label="เอา '+_pdEsc(f.name)+' ออกจากไฟล์รอแนบ">เอาออก</button></div>';}).join('');}
@@ -59,7 +60,7 @@ function _pdAddExternal(){var name=_pdEl('pdExternalName').value.trim();if(!name
 function _pdRenderParticipants(){var box=_pdEl('pdParticipantTags'),summary=_pdEl('pdParticipantSummary');if(!box)return;var counts=PD_STATE.participants.reduce(function(o,p){o[p.kind]=(o[p.kind]||0)+1;return o;},{});if(summary){var parts=[['teacher','ครู'],['student','นักเรียน'],['external','ภายนอก']].filter(function(k){return counts[k[0]];}).map(function(k){return k[1]+' '+counts[k[0]];});summary.innerHTML=PD_STATE.participants.length?'<span><i class="fas fa-users me-1"></i>'+PD_STATE.participants.length+' คน · '+parts.join(' · ')+'</span><button type="button" class="btn btn-link btn-sm p-0 ms-auto" onclick="pdClearParticipants()">ล้างทั้งหมด</button>':'';}box.innerHTML=PD_STATE.participants.length?PD_STATE.participants.map(function(p,i){var kind=p.kind==='teacher'?'ครู':p.kind==='student'?(p.className||'นักเรียน'):'ภายนอก';return'<span class="pd-person-chip"><span class="text-muted">'+_pdEsc(kind)+'</span> '+_pdEsc(p.label)+(p.role?' ('+_pdEsc(p.role)+')':'')+' <button type="button" class="btn-close" aria-label="ลบ '+_pdEsc(p.label)+'" onclick="pdRemoveParticipant('+i+')"></button></span>';}).join(''):'<span class="small text-muted">ยังไม่ได้เพิ่มผู้ร่วมกิจกรรม</span>';}
 function pdRemoveParticipant(i){PD_STATE.participants.splice(i,1);_pdRenderParticipants();_pdRenderPeople();}
 function pdClearParticipants(){PD_STATE.participants=[];_pdRenderParticipants();_pdRenderPeople();}
-function _pdFormData(){return{id:_pdEl('pdId').value||undefined,title:_pdEl('pdTitle').value.trim(),type:_pdEl('pdType').value,startsAt:_pdEl('pdStartsAt').value,endsAt:_pdEl('pdEndsAt').value||null,location:_pdEl('pdLocation').value,organizer:_pdEl('pdOrganizer').value,objective:_pdEl('pdObjective').value,details:_pdEl('pdDetails').value,status:_pdEl('pdStatus').value,hours:_pdEl('pdHours').value,expenses:_pdEl('pdExpenses').value,participants:PD_STATE.participants};}
+function _pdFormData(){return{id:_pdEl('pdId').value||undefined,title:_pdEl('pdTitle').value.trim(),type:_pdEl('pdType').value,startsAt:_pdEl('pdStartsAt').value,endsAt:_pdEl('pdEndsAt').value||null,location:_pdEl('pdLocation').value,organizer:_pdEl('pdOrganizer').value,objective:_pdEl('pdObjective').value,details:_pdEl('pdDetails').value,sourceNote:_pdEl('pdSourceNote').value,status:_pdEl('pdStatus').value,hours:_pdEl('pdHours').value,expenses:_pdEl('pdExpenses').value,participants:PD_STATE.participants};}
 function _pdValidate(){var title=_pdEl('pdTitle'),starts=_pdEl('pdStartsAt'),ends=_pdEl('pdEndsAt'),hours=_pdEl('pdHours'),expenses=_pdEl('pdExpenses'),error=_pdEl('pdFormError'),messages=[];[title,starts,ends,hours,expenses].forEach(function(el){el.classList.remove('is-invalid');});if(!title.value.trim()){title.classList.add('is-invalid');messages.push('กรุณาระบุชื่อกิจกรรม');}if(!starts.value){starts.classList.add('is-invalid');messages.push('กรุณาระบุวันและเวลาเริ่ม');}if(starts.value&&!_pdAiDateInput(starts.value)){starts.classList.add('is-invalid');messages.push('วันเวลาเริ่มไม่ถูกต้อง กรุณาตรวจปี ค.ศ. และกรอกใหม่');}if(starts.value&&ends.value&&ends.value<starts.value){ends.classList.add('is-invalid');messages.push('วันและเวลาสิ้นสุดต้องไม่ก่อนวันเริ่ม กรุณาตรวจปี ค.ศ. ทั้งสองช่อง');}if(ends.value&&!_pdAiDateInput(ends.value)){ends.classList.add('is-invalid');messages.push('วันเวลาสิ้นสุดไม่ถูกต้อง กรุณาตรวจปี ค.ศ. และกรอกใหม่');}var startMinute=_pdWallTimeMinutes(starts.value),endMinute=_pdWallTimeMinutes(ends.value);if(startMinute!==null&&endMinute!==null&&endMinute-startMinute>366*24*60){ends.classList.add('is-invalid');messages.push('วันเวลาสิ้นสุดห่างจากวันเริ่มผิดปกติ กรุณาตรวจปี ค.ศ. ทั้งสองช่อง');}if(hours.value&&!hours.checkValidity()){hours.classList.add('is-invalid');messages.push('จำนวนชั่วโมงไม่ถูกต้อง');}if(expenses.value&&!expenses.checkValidity()){expenses.classList.add('is-invalid');messages.push('ค่าใช้จ่ายไม่ถูกต้อง');}if(messages.length){error.textContent=messages[0];error.classList.remove('d-none');[title,starts,ends,hours,expenses].filter(function(el){return el.classList.contains('is-invalid');})[0].focus();return false;}error.classList.add('d-none');return true;}
 function _pdProgress(show,text,done,total){var box=_pdEl('pdSaveProgress');if(!box)return;box.classList.toggle('d-none',!show);if(!show)return;_pdEl('pdSaveProgressText').textContent=text||'กำลังบันทึก...';_pdEl('pdSaveProgressCount').textContent=total?done+'/'+total:'';_pdEl('pdSaveProgressBar').style.width=(total?Math.round(done/total*100):12)+'%';}
 function _pdSetSaveBusy(busy){_pdBusy(_pdEl('pdSaveBtn'),busy,'บันทึกกิจกรรม');_pdBusy(_pdEl('pdDraftSaveBtn'),busy,'บันทึกร่าง');}
@@ -76,19 +77,37 @@ function _pdOpenPending(){var w=null;try{w=window.open('','_blank');}catch(e){w=
 function pdOpenFile(id){var w=_pdOpenPending();_pdApi('getProfessionalDevelopmentFileTicket',[id],function(r){if(!r||!r.url){if(w)w.close();return;}if(w){try{w.opener=null;}catch(e){}w.location.href=r.url;}else window.open(r.url,'_blank','noopener');},function(e){if(w)w.close();_pdToast(_pdErr(e),'danger');});}
 function pdDeleteFile(id){var go=function(){_pdApi('deleteProfessionalDevelopmentFile',[id],function(r){if(r&&r.status==='success'){_pdToast('ลบไฟล์แล้ว','success');_pdRefreshDetail(_pdEl('pdId').value);}});};if(window.Swal)Swal.fire({title:'ลบไฟล์นี้ถาวร?',icon:'warning',showCancelButton:true,confirmButtonText:'ลบ',cancelButtonText:'ยกเลิก',confirmButtonColor:'#dc3545'}).then(function(r){if(r.isConfirmed)go();});else go();}
 function _pdSetScanBusy(busy){['pdScanCamera','pdScanFile'].forEach(function(id){var el=_pdEl(id);if(el)el.disabled=busy;});var retry=_pdEl('pdScanBtn');if(retry)retry.disabled=busy;}
-function _pdPickedScanFile(e){var f=e&&e.target&&e.target.files&&e.target.files[0];if(!f||PD_STATE.scanning||PD_STATE.saving)return;PD_STATE.scanFile=f;_pdScan();}
+function _pdIsHeic(f){return !!f&&(/^image\/hei[cf](-sequence)?$/i.test(f.type||'')||/\.hei[cf]$/i.test(f.name||''));}
+// รูปจาก iPhone (HEIC) — แปลงเป็น JPEG ในเบราว์เซอร์ก่อนส่ง · Safari ถอดได้ Chrome/Edge ส่วนใหญ่ถอดไม่ได้ → บอกทางออก
+function _pdToJpegIfHeic(f){
+  if(!_pdIsHeic(f))return Promise.resolve(f);
+  return new Promise(function(res,rej){
+    var url=URL.createObjectURL(f),img=new Image();
+    img.onload=function(){var max=2400,k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      c.toBlob(function(b){if(!b)return rej(new Error('แปลงรูป HEIC ไม่สำเร็จ'));res(new File([b],String(f.name||'photo').replace(/\.hei[cf]$/i,'')+'.jpg',{type:'image/jpeg',lastModified:f.lastModified||Date.now()}));},'image/jpeg',0.9);};
+    img.onerror=function(){URL.revokeObjectURL(url);rej(new Error('เบราว์เซอร์นี้เปิดรูป HEIC ไม่ได้ · เปิดหน้านี้ด้วย Safari หรือแปลงรูปเป็น JPG ก่อน (iPhone: ตั้งค่า › กล้อง › รูปแบบ › ใช้ร่วมกันได้มากที่สุด)'));};
+    img.src=url;
+  });
+}
+function _pdPickedScanFile(e){var f=e&&e.target&&e.target.files&&e.target.files[0];if(!f||PD_STATE.scanning||PD_STATE.saving)return;if(e.target)e.target.value='';_pdToJpegIfHeic(f).then(function(j){PD_STATE.scanFile=j;PD_STATE.scanText='';_pdScan();},function(err){var st=_pdEl('pdScanStatus');if(st)st.innerHTML='<span class="text-danger"><i class="fas fa-circle-exclamation me-1"></i>'+_pdEsc(_pdErr(err))+'</span>';});}
+/* ข้อความจาก LINE: เก็บเป็นหลักฐานในช่อง source_note และ (ถ้าเปิด) ให้ AI อ่านเติมฟอร์ม — AI ไม่ได้เปิดลิงก์ */
+function pdFocusSourceNote(){var el=_pdEl('pdSourceNote');if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(function(){el.focus();},250);}
+function _pdLinksIn(text){var seen={},out=[];String(text||'').replace(/https?:\/\/[^\s<>"']+/gi,function(u){u=u.replace(/[),.;!?\]]+$/,'');if(!seen[u]){seen[u]=1;out.push(u);}return u;});return out.slice(0,10);}
+function _pdRenderSourceLinks(){var box=_pdEl('pdSourceLinks');if(!box)return;box.textContent='';_pdLinksIn(_pdEl('pdSourceNote').value).forEach(function(u){var a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.className='pd-source-link';var i=document.createElement('i');i.className='fas fa-link me-1';a.appendChild(i);a.appendChild(document.createTextNode(u.replace(/^https?:\/\//,'')));box.appendChild(a);});}
+function _pdScanText(){var t=_pdEl('pdSourceNote').value.trim();if(t.length<10){_pdToast('วางข้อความที่ได้รับก่อน แล้วค่อยให้ AI อ่าน','warning');pdFocusSourceNote();return;}PD_STATE.scanText=t;PD_STATE.scanFile=null;var p=_pdEl('pdAiPanel');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});_pdScan();}
 function _pdScan(){
-  var f=PD_STATE.scanFile,status=_pdEl('pdScanStatus'),retry=_pdEl('pdScanBtn');
+  var f=PD_STATE.scanFile,text=PD_STATE.scanText||'',status=_pdEl('pdScanStatus'),retry=_pdEl('pdScanBtn');
   if(PD_STATE.scanning||PD_STATE.saving)return;
-  if(!f){_pdToast('ถ่ายรูปหรือเลือกเอกสารที่ต้องการสแกนก่อน','warning');return;}
-  if(!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type)||f.size>10*1024*1024||f.size<=0){status.innerHTML='<span class="text-danger">ไฟล์นี้สแกนไม่ได้ · เลือก PDF, JPG, PNG หรือ WEBP ขนาดไม่เกิน 10 MB อีกครั้ง</span>';retry.classList.add('d-none');return;}
-  var fd=new FormData(),seq=++PD_STATE.scanSeq,baseline={};fd.append('file',f);
+  if(!f&&!text){_pdToast('ถ่ายรูปหรือเลือกเอกสารที่ต้องการสแกนก่อน','warning');return;}
+  if(!text&&(!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type)||f.size>10*1024*1024||f.size<=0)){status.innerHTML='<span class="text-danger">ไฟล์นี้สแกนไม่ได้ · เลือก PDF, JPG, PNG หรือ WEBP ขนาดไม่เกิน 10 MB อีกครั้ง</span>';retry.classList.add('d-none');return;}
+  var fd=new FormData(),seq=++PD_STATE.scanSeq,baseline={};if(f)fd.append('file',f);
   var map=_pdDraftMap();Object.keys(map).forEach(function(k){baseline[k]=_pdEl(map[k][0]).value;});
   PD_STATE.scanning=true;PD_STATE.draft=null;PD_STATE.scanWarnings=[];PD_STATE.scannedEvidence=null;
   _pdRenderDraft();_pdSetScanBusy(true);retry.classList.add('d-none');
-  status.innerHTML='<i class="fas fa-circle-notch fa-spin me-1"></i>กำลังอ่าน '+_pdEsc(f.name)+' และเติมข้อมูลให้ อาจใช้เวลาสักครู่';
-  fetch('/api/media/professional-development/scan',{method:'POST',headers:{Authorization:'Bearer '+(localStorage.getItem('pssms_jwt')||'')},body:fd})
-    .then(function(r){return r.json().catch(function(){return{__error:'เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ'};});})
+  status.innerHTML='<i class="fas fa-circle-notch fa-spin me-1"></i>กำลังอ่าน '+_pdEsc(text?'ข้อความที่วาง':f.name)+' และเติมข้อมูลให้ อาจใช้เวลาสักครู่';
+  (text?new Promise(function(res,rej){google.script.run.withSuccessHandler(function(v){res({__result:v});}).withFailureHandler(rej).scanProfessionalDevelopmentText(text);})
+   :fetch('/api/media/professional-development/scan',{method:'POST',headers:{Authorization:'Bearer '+(localStorage.getItem('pssms_jwt')||'')},body:fd})
+    .then(function(r){return r.json().catch(function(){return{__error:'เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ'};});}))
     .then(function(r){
       if(seq!==PD_STATE.scanSeq)return;
       if(r.__error)throw new Error(r.__error);
@@ -100,9 +119,9 @@ function _pdScan(){
       }
       var applied=pdApplyDraft(_pdEl('pdId').value||PD_STATE.scanAppliedOnce?'empty':'overwrite',true,baseline);
       PD_STATE.scanAppliedOnce=true;
-      PD_STATE.scannedEvidence=/^image\//.test(f.type)?f:null;_pdMaybeQueueScanEvidence();
-      var queued=PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);});
-      status.innerHTML='<span class="text-success"><i class="fas fa-circle-check me-1"></i>อ่านเอกสารแล้ว · เติมข้อมูล '+applied+' ช่อง ตรวจวันเวลาและรายละเอียดก่อนบันทึก'+(queued?' · รูปนี้รอแนบเป็นหลักฐาน':/^image\//.test(f.type)&&PD_STATE.optionsLoaded?' · หากต้องการแนบรูป ให้เลือกในส่วนเกียรติบัตร / หลักฐานการเข้าร่วม':'')+'</span>';
+      PD_STATE.scannedEvidence=f&&/^image\//.test(f.type)?f:null;_pdMaybeQueueScanEvidence();
+      var queued=!!f&&PD_STATE.pendingFiles.some(function(x){return _pdSameFile(x,f);});
+      status.innerHTML='<span class="text-success"><i class="fas fa-circle-check me-1"></i>อ่านเอกสารแล้ว · เติมข้อมูล '+applied+' ช่อง ตรวจวันเวลาและรายละเอียดก่อนบันทึก'+(text?' · ข้อความเก็บไว้กับกิจกรรมนี้':queued?' · รูปนี้รอแนบเป็นหลักฐาน':f&&/^image\//.test(f.type)&&PD_STATE.optionsLoaded?' · หากต้องการแนบรูป ให้เลือกในส่วนเกียรติบัตร / หลักฐานการเข้าร่วม':'')+'</span>';
       _pdRenderDraft();
     })
     .catch(function(e){if(seq!==PD_STATE.scanSeq)return;status.innerHTML='<span class="text-danger"><i class="fas fa-circle-exclamation me-1"></i>สแกนไม่สำเร็จ: '+_pdEsc(_pdErr(e))+'</span>';retry.classList.remove('d-none');})
@@ -123,5 +142,164 @@ function _pdCrc32(bytes){var c=0xffffffff;for(var i=0;i<bytes.length;i++){c^=byt
 function _pdZip(files){var enc=new TextEncoder(),parts=[],offset=0,central=[];function u16(v){return [v&255,(v>>>8)&255];}function u32(v){return [v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];}files.forEach(function(f){var name=enc.encode(f.name),data=enc.encode(f.text),crc=_pdCrc32(data),head=new Uint8Array([80,75,3,4,20,0,0,0,0,0,0,0,0,0].concat(u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0)));parts.push(head,name,data);central.push(new Uint8Array([80,75,1,2,20,0,20,0,0,0,0,0,0,0,0,0].concat(u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset))),name);offset+=head.length+name.length+data.length;});var start=offset;central.forEach(function(x){parts.push(x);offset+=x.length;});parts.push(new Uint8Array([80,75,5,6,0,0,0,0].concat(u16(files.length),u16(files.length),u32(offset-start),u32(start),u16(0))));return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});}
 function _pdDocx(activity){var a=activity||{},p=(a.participants||[]).map(function(x){return x.label+(x.role?' ('+x.role+')':'');}).join(', ')||'—', lines=[['ชื่อกิจกรรม',a.title],['ประเภท / สถานะ',(a.type||'—')+' / '+(a.status||'—')],['วันเวลา',_pdDate(a.startsAt)+(a.endsAt?' – '+_pdDate(a.endsAt):'')],['สถานที่',a.location||'—'],['ผู้จัด',a.organizer||'—'],['วัตถุประสงค์',a.objective||'—'],['รายละเอียด',a.details||'—'],['ชั่วโมง / ค่าใช้จ่าย',(a.hours==null?'—':a.hours)+' ชั่วโมง / '+(a.expenses==null?'—':Number(a.expenses).toLocaleString('th-TH'))+' บาท'],['ผู้ร่วมกิจกรรม',p]], para=function(t,b){return '<w:p><w:r>'+(b?'<w:rPr><w:b/></w:rPr>':'')+'<w:t xml:space="preserve">'+_pdXml(t)+'</w:t></w:r></w:p>';}, body=para('บันทึกกิจกรรมพัฒนาวิชาชีพ',true)+lines.map(function(x){return para(x[0],true)+String(x[1]).split(/\r?\n/).map(function(v){return para(v,false);}).join('');}).join('')+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>',doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'</w:body></w:document>';return _pdZip([{name:'[Content_Types].xml',text:'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},{name:'_rels/.rels',text:'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},{name:'word/document.xml',text:doc}]);}
 function pdDownloadDocx(id){_pdApi('getProfessionalDevelopmentExport',[id],function(res){var a=res&&res.activity;if(!a)return;var url=URL.createObjectURL(_pdDocx(a)),link=document.createElement('a');link.href=url;link.download=(a.title||'activity').replace(/[\\/:*?"<>|]/g,'_')+'.docx';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);});}
-function pdPrintExport(id){var w=_pdOpenPending();_pdApi('getProfessionalDevelopmentExport',[id],function(res){var a=(res&&res.activity)||{};if(!w){_pdToast('เบราว์เซอร์บล็อกหน้าต่างสำหรับพิมพ์','warning');return;}var p=(a.participants||[]).map(function(x){return _pdEsc(x.label)+(x.role?' ('+_pdEsc(x.role)+')':'');}).join(', ')||'—';w.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>'+_pdEsc(a.title)+'</title><style>body{font-family:Arial,sans-serif;max-width:800px;margin:32px;color:#111}h1{font-size:22px}dt{font-weight:bold;margin-top:12px}dd{margin:4px 0;white-space:pre-wrap}@media print{body{margin:18mm}}</style></head><body><h1>บันทึกกิจกรรมพัฒนาวิชาชีพ</h1><dl><dt>ชื่อกิจกรรม</dt><dd>'+_pdEsc(a.title)+'</dd><dt>ประเภท / สถานะ</dt><dd>'+_pdEsc(a.type)+' / '+_pdEsc(a.status)+'</dd><dt>วันเวลา</dt><dd>'+_pdEsc(_pdDate(a.startsAt))+(a.endsAt?' – '+_pdEsc(_pdDate(a.endsAt)):'')+'</dd><dt>สถานที่</dt><dd>'+_pdEsc(a.location||'—')+'</dd><dt>ผู้จัด</dt><dd>'+_pdEsc(a.organizer||'—')+'</dd><dt>วัตถุประสงค์</dt><dd>'+_pdEsc(a.objective||'—')+'</dd><dt>รายละเอียด</dt><dd>'+_pdEsc(a.details||'—')+'</dd><dt>ชั่วโมง / ค่าใช้จ่าย</dt><dd>'+_pdEsc(a.hours==null?'—':a.hours)+' ชั่วโมง / '+_pdEsc(a.expenses==null?'—':Number(a.expenses).toLocaleString('th-TH'))+' บาท</dd><dt>ผู้ร่วมกิจกรรม</dt><dd>'+p+'</dd></dl></body></html>');w.document.close();var printed=false,go=function(){if(printed)return;printed=true;w.focus();w.print();};w.onload=go;setTimeout(go,400);},function(e){if(w)w.close();_pdToast(_pdErr(e),'danger');});}
+function pdPrintExport(id){var w=_pdOpenPending();_pdApi('getProfessionalDevelopmentExport',[id],function(res){var a=(res&&res.activity)||{};if(!w){_pdToast('เบราว์เซอร์บล็อกหน้าต่างสำหรับพิมพ์','warning');return;}var p=(a.participants||[]).map(function(x){return _pdEsc(x.label)+(x.role?' ('+_pdEsc(x.role)+')':'');}).join(', ')||'—';w.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>'+_pdEsc(a.title)+'</title><style>body{font-family:Arial,sans-serif;max-width:800px;margin:32px;color:#111}h1{font-size:22px}dt{font-weight:bold;margin-top:12px}dd{margin:4px 0;white-space:pre-wrap}@media print{body{margin:18mm}}</style></head><body><h1>บันทึกกิจกรรมพัฒนาวิชาชีพ</h1><dl><dt>ชื่อกิจกรรม</dt><dd>'+_pdEsc(a.title)+'</dd><dt>ประเภท / สถานะ</dt><dd>'+_pdEsc(a.type)+' / '+_pdEsc(a.status)+'</dd><dt>วันเวลา</dt><dd>'+_pdEsc(_pdDate(a.startsAt))+(a.endsAt?' – '+_pdEsc(_pdDate(a.endsAt)):'')+'</dd><dt>สถานที่</dt><dd>'+_pdEsc(a.location||'—')+'</dd><dt>ผู้จัด</dt><dd>'+_pdEsc(a.organizer||'—')+'</dd><dt>วัตถุประสงค์</dt><dd>'+_pdEsc(a.objective||'—')+'</dd><dt>รายละเอียด</dt><dd>'+_pdEsc(a.details||'—')+'</dd><dt>ข้อความ / ลิงก์จาก LINE</dt><dd style="white-space:pre-wrap">'+_pdEsc(a.sourceNote||'—')+'</dd><dt>ชั่วโมง / ค่าใช้จ่าย</dt><dd>'+_pdEsc(a.hours==null?'—':a.hours)+' ชั่วโมง / '+_pdEsc(a.expenses==null?'—':Number(a.expenses).toLocaleString('th-TH'))+' บาท</dd><dt>ผู้ร่วมกิจกรรม</dt><dd>'+p+'</dd></dl></body></html>');w.document.close();var printed=false,go=function(){if(printed)return;printed=true;w.focus();w.print();};w.onload=go;setTimeout(go,400);},function(e){if(w)w.close();_pdToast(_pdErr(e),'danger');});}
+
+/* ===== สแกนเอกสารหลายหน้า (public/docScan.js) =====
+   ถ่ายทีละหน้า → ระบบหาขอบกระดาษ ดัดให้ตรง ปรับสีแบบเครื่องสแกน → รวมเป็น PDF ไฟล์เดียว
+   ทำในเบราว์เซอร์ทั้งหมด รูปไม่ออกจากเครื่องจนกว่าจะกดรวม แล้วไฟล์ไปรอแนบเหมือนไฟล์ที่เลือกเอง
+   overlay อยู่ใน #pdFormModal ไม่ใช่ body — focus trap ของ bootstrap modal จะดึงโฟกัสกลับ */
+var PD_DS={pages:[],mode:'bw',editing:-1,busy:false,seq:0,fromAi:false};
+var PD_DS_MODES=[['bw','ขาวดำ (แบบสแกน)'],['color','สี'],['none','ต้นฉบับ']];
+function _pdDsEl(id){return document.getElementById(id);}
+function pdOpenDocScan(fromAi){
+  if(!window.PssmsDocScan){_pdToast('ตัวสแกนยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง','warning');return;}
+  if(PD_STATE.saving||PD_STATE.scanning)return;
+  var host=_pdEl('pdFormModal');if(!host)return;
+  _pdDsReset();PD_DS.fromAi=!!fromAi;
+  var o=document.createElement('div');o.id='pdDsOverlay';o.className='pd-ds';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-labelledby','pdDsTitle');
+  o.innerHTML='<div class="pd-ds-head"><button type="button" class="btn btn-soft btn-sm" id="pdDsBack" aria-label="ปิดตัวสแกน"><i class="fas fa-xmark"></i></button><div class="flex-grow-1"><h6 id="pdDsTitle" class="mb-0">สแกนเอกสารหลายหน้า</h6><div id="pdDsSub" class="small text-muted"></div></div></div>'+
+    '<div class="pd-ds-body" id="pdDsBody"></div>'+
+    '<div class="pd-ds-foot" id="pdDsFoot"></div>'+
+    '<input id="pdDsCamera" type="file" accept="image/*" capture="environment" class="visually-hidden" aria-label="ถ่ายหน้าถัดไป">'+
+    '<input id="pdDsGallery" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple class="visually-hidden" aria-label="เลือกรูปจากเครื่อง">';
+  host.appendChild(o);
+  _pdDsEl('pdDsBack').onclick=_pdDsBack;
+  _pdDsEl('pdDsCamera').onchange=_pdDsPicked;_pdDsEl('pdDsGallery').onchange=_pdDsPicked;
+  _pdDsRender();
+  _pdDsEl('pdDsBack').focus();
+}
+function _pdDsReset(){PD_DS.pages.forEach(function(p){if(p.thumb)URL.revokeObjectURL(p.thumb);if(p.srcUrl)URL.revokeObjectURL(p.srcUrl);});PD_DS.pages=[];PD_DS.editing=-1;PD_DS.busy=false;PD_DS.seq++;var o=_pdDsEl('pdDsOverlay');if(o)o.remove();}
+function _pdDsBack(){
+  if(PD_DS.busy)return;
+  if(PD_DS.editing>=0){PD_DS.editing=-1;_pdDsRender();return;}
+  if(!PD_DS.pages.length){_pdDsReset();return;}
+  var go=function(){_pdDsReset();};
+  if(window.Swal)Swal.fire({title:'ทิ้งหน้าที่สแกนไว้?',text:'ยังไม่ได้รวมเป็น PDF '+PD_DS.pages.length+' หน้า',icon:'warning',showCancelButton:true,confirmButtonText:'ทิ้ง',cancelButtonText:'สแกนต่อ'}).then(function(r){if(r.isConfirmed)go();});else go();
+}
+function _pdDsPicked(e){
+  var files=Array.prototype.slice.call(e.target.files||[]);e.target.value='';
+  files=files.filter(function(f){return /^image\//.test(f.type)||_pdIsHeic(f);});
+  if(!files.length)return;
+  if(files.some(_pdIsHeic)){Promise.all(files.map(function(f){return _pdToJpegIfHeic(f).catch(function(err){_pdToast(_pdErr(err),'danger');return null;});})).then(function(l){l=l.filter(Boolean);if(l.length)_pdDsPicked({target:{files:l,value:''}});});return;}
+  var room=30-PD_DS.pages.length;if(files.length>room){_pdToast('สแกนได้ไม่เกิน 30 หน้าต่อไฟล์','warning');files=files.slice(0,Math.max(0,room));}
+  var seq=PD_DS.seq,i=0;PD_DS.busy=true;_pdDsRender();
+  (function next(){
+    if(seq!==PD_DS.seq)return;
+    if(i>=files.length){PD_DS.busy=false;_pdDsRender();return;}
+    var f=files[i++];_pdDsStatus('กำลังหาขอบกระดาษ หน้า '+(PD_DS.pages.length+1)+'…');
+    _pdDsAddPage(f).catch(function(err){_pdToast(_pdErr(err),'danger');}).then(function(){_pdDsRender();setTimeout(next,0);});
+  })();
+}
+function _pdDsAddPage(file){
+  var DS=window.PssmsDocScan;
+  return DS.loadImage(file).then(function(r){
+    var small=DS.drawScaled(r.img,420),d=small.getContext('2d').getImageData(0,0,small.width,small.height).data;
+    var det=DS.detectQuad(d,small.width,small.height);
+    var page={file:file,srcUrl:r.url,img:null,quad:det.quad.map(function(p){return{x:p.x/small.width,y:p.y/small.height};}),found:det.found,turns:0,thumb:null};
+    PD_DS.pages.push(page);
+    return _pdDsThumb(page,r.img);
+  });
+}
+function _pdDsThumb(page,img){
+  var DS=window.PssmsDocScan,load=img?Promise.resolve({img:img}):DS.loadImage(page.file).then(function(r){URL.revokeObjectURL(r.url);return r;});
+  return load.then(function(r){
+    var c=DS.renderPage(r.img,{quad:page.quad,mode:PD_DS.mode,turns:page.turns},640);
+    return new Promise(function(res){c.toBlob(function(b){if(page.thumb)URL.revokeObjectURL(page.thumb);page.thumb=b?URL.createObjectURL(b):null;res();},'image/jpeg',0.7);});
+  });
+}
+function _pdDsStatus(msg){var s=_pdDsEl('pdDsSub');if(s)s.textContent=msg;}
+function _pdDsRender(){
+  var body=_pdDsEl('pdDsBody'),foot=_pdDsEl('pdDsFoot');if(!body)return;
+  if(PD_DS.editing>=0){_pdDsRenderEditor(body,foot);return;}
+  var n=PD_DS.pages.length;
+  _pdDsStatus(PD_DS.busy?'กำลังประมวลผล…':n?(n+' หน้า · กดปรับขอบได้ถ้าตัดไม่พอดี'):'ถ่ายทีละหน้า ระบบตัดขอบและปรับให้อ่านง่ายให้');
+  var tiles=PD_DS.pages.map(function(p,i){
+    return '<div class="pd-ds-tile"><div class="pd-ds-thumb">'+(p.thumb?'<img src="'+p.thumb+'" alt="หน้า '+(i+1)+'">':'<i class="fas fa-circle-notch fa-spin"></i>')+'<span class="pd-ds-no">'+(i+1)+'</span>'+(p.found?'':'<span class="pd-ds-warn" title="หาขอบกระดาษไม่เจอ ใช้ทั้งภาพ — กดปรับขอบเพื่อตัดเอง"><i class="fas fa-crop-simple"></i></span>')+'</div>'+
+      '<div class="pd-ds-tools"><button type="button" class="btn btn-soft btn-sm" onclick="pdDsEdit('+i+')" aria-label="ปรับขอบหน้า '+(i+1)+'"><i class="fas fa-crop-simple"></i></button>'+
+      '<button type="button" class="btn btn-soft btn-sm" onclick="pdDsRotate('+i+')" aria-label="หมุนหน้า '+(i+1)+'"><i class="fas fa-rotate-right"></i></button>'+
+      '<button type="button" class="btn btn-soft btn-sm" onclick="pdDsMove('+i+',-1)" '+(i?'':'disabled')+' aria-label="เลื่อนหน้า '+(i+1)+' ขึ้น"><i class="fas fa-arrow-left"></i></button>'+
+      '<button type="button" class="btn btn-soft btn-sm text-danger" onclick="pdDsRemove('+i+')" aria-label="ลบหน้า '+(i+1)+'"><i class="fas fa-trash"></i></button></div></div>';
+  }).join('');
+  var dis=PD_DS.busy?' disabled':'';
+  body.innerHTML='<div class="pd-ds-grid">'+tiles+
+    '<div class="pd-ds-add"><label for="pdDsCamera" class="btn btn-accent'+(PD_DS.busy?' disabled':'')+'"><i class="fas fa-camera me-1"></i>'+(n?'ถ่ายหน้าถัดไป':'ถ่ายหน้าแรก')+'</label>'+
+    '<label for="pdDsGallery" class="btn btn-soft btn-sm'+(PD_DS.busy?' disabled':'')+'"><i class="fas fa-images me-1"></i>เลือกรูปจากเครื่อง</label></div></div>'+
+    '<div class="form-text pd-fine mt-2">วางเอกสารบนพื้นสีเข้ม ถ่ายตรง ๆ ให้เห็นขอบกระดาษครบ 4 มุม ระบบจะตัดขอบให้เอง</div>';
+  var aiOk=_pdDsAiAvailable(),today=new Date(),name=_pdDsDefaultName();
+  foot.innerHTML='<div class="pd-ds-modes" role="radiogroup" aria-label="ปรับสี">'+PD_DS_MODES.map(function(m){return'<button type="button" role="radio" aria-checked="'+(PD_DS.mode===m[0])+'" class="pd-chip'+(PD_DS.mode===m[0]?' is-active':'')+'" onclick="pdDsMode(\''+m[0]+'\')"'+dis+'>'+m[1]+'</button>';}).join('')+'</div>'+
+    '<div class="pd-ds-row"><label class="form-label small mb-1" for="pdDsName">ชื่อไฟล์</label><div class="input-group input-group-sm"><input id="pdDsName" class="form-control" maxlength="80" value="'+_pdEsc(name)+'"><span class="input-group-text">.pdf</span></div></div>'+
+    (aiOk?'<div class="form-check small"><input class="form-check-input" type="checkbox" id="pdDsAi"'+(PD_DS.fromAi?' checked':'')+'><label class="form-check-label" for="pdDsAi">ให้ AI อ่านเอกสารนี้แล้วช่วยกรอกด้วย</label></div>':'')+
+    '<button type="button" class="btn btn-accent w-100" id="pdDsDone" onclick="pdDsFinish()"'+(n&&!PD_DS.busy?'':' disabled')+'><i class="fas fa-file-pdf me-1"></i>รวมเป็น PDF'+(n?' '+n+' หน้า':'')+' แล้วแนบ</button>';
+}
+function _pdDsDefaultName(){var t=(_pdEl('pdTitle')&&_pdEl('pdTitle').value.trim())||'เอกสาร';t=t.replace(/[\\\/:*?"<>|]+/g,' ').slice(0,60).trim()||'เอกสาร';var d=new Date();return t+' '+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function _pdDsAiAvailable(){return PD_STATE.optionsLoaded&&PD_STATE.options.scanEnabled!==false;}
+function pdDsMode(m){if(PD_DS.busy||PD_DS.mode===m)return;PD_DS.mode=m;_pdDsRefreshAll();}
+function _pdDsRefreshAll(){var seq=PD_DS.seq,i=0;PD_DS.busy=true;_pdDsRender();(function next(){if(seq!==PD_DS.seq)return;if(i>=PD_DS.pages.length){PD_DS.busy=false;_pdDsRender();return;}_pdDsThumb(PD_DS.pages[i++]).catch(function(){}).then(function(){_pdDsRender();setTimeout(next,0);});})();}
+function _pdDsRefreshOne(i){var seq=PD_DS.seq,p=PD_DS.pages[i];if(!p)return;PD_DS.busy=true;_pdDsRender();_pdDsThumb(p).catch(function(e){_pdToast(_pdErr(e),'danger');}).then(function(){if(seq!==PD_DS.seq)return;PD_DS.busy=false;_pdDsRender();});}
+function pdDsRotate(i){if(PD_DS.busy)return;var p=PD_DS.pages[i];if(!p)return;p.turns=(p.turns+1)%4;_pdDsRefreshOne(i);}
+function pdDsMove(i,d){if(PD_DS.busy)return;var j=i+d;if(j<0||j>=PD_DS.pages.length)return;var t=PD_DS.pages[i];PD_DS.pages[i]=PD_DS.pages[j];PD_DS.pages[j]=t;_pdDsRender();}
+function pdDsRemove(i){if(PD_DS.busy)return;var p=PD_DS.pages.splice(i,1)[0];if(p){if(p.thumb)URL.revokeObjectURL(p.thumb);if(p.srcUrl)URL.revokeObjectURL(p.srcUrl);}_pdDsRender();}
+function pdDsEdit(i){if(PD_DS.busy||!PD_DS.pages[i])return;PD_DS.editing=i;PD_DS.draftQuad=PD_DS.pages[i].quad.map(function(p){return{x:p.x,y:p.y};});_pdDsRender();}
+function _pdDsRenderEditor(body,foot){
+  var i=PD_DS.editing,p=PD_DS.pages[i];
+  _pdDsStatus('หน้า '+(i+1)+' · ลากจุดทั้ง 4 มุมไปที่มุมกระดาษ');
+  body.innerHTML='<div class="pd-ds-edit"><div class="pd-ds-stage" id="pdDsStage"><img src="'+p.srcUrl+'" alt="ภาพต้นฉบับหน้า '+(i+1)+'" draggable="false"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polygon id="pdDsPoly"></polygon></svg>'+
+    [0,1,2,3].map(function(k){return'<span class="pd-ds-handle" data-k="'+k+'" tabindex="0" role="slider" aria-label="มุมที่ '+(k+1)+'"></span>';}).join('')+'</div></div>';
+  foot.innerHTML='<div class="d-flex gap-2 flex-wrap"><button type="button" class="btn btn-soft btn-sm" onclick="pdDsEditFull()"><i class="fas fa-expand me-1"></i>ใช้ทั้งภาพ</button><button type="button" class="btn btn-soft btn-sm" onclick="pdDsEditAuto()"><i class="fas fa-wand-magic-sparkles me-1"></i>หาขอบใหม่</button></div>'+
+    '<div class="d-flex gap-2"><button type="button" class="btn btn-soft flex-fill" onclick="_pdDsBack()">ยกเลิก</button><button type="button" class="btn btn-accent flex-fill" onclick="pdDsEditApply()"><i class="fas fa-check me-1"></i>ใช้ขอบนี้</button></div>';
+  _pdDsDrawQuad();
+  var stage=_pdDsEl('pdDsStage');
+  stage.querySelectorAll('.pd-ds-handle').forEach(function(h){
+    h.addEventListener('pointerdown',function(ev){ev.preventDefault();h.setPointerCapture(ev.pointerId);h.classList.add('is-drag');
+      var k=Number(h.getAttribute('data-k')),move=function(e){var r=stage.getBoundingClientRect();PD_DS.draftQuad[k]={x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))};_pdDsDrawQuad();},
+      up=function(){h.classList.remove('is-drag');h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);};
+      h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
+    h.addEventListener('keydown',function(e){var k=Number(h.getAttribute('data-k')),d=e.shiftKey?0.05:0.01,q=PD_DS.draftQuad[k],m={ArrowLeft:[-d,0],ArrowRight:[d,0],ArrowUp:[0,-d],ArrowDown:[0,d]}[e.key];if(!m)return;e.preventDefault();q.x=Math.min(1,Math.max(0,q.x+m[0]));q.y=Math.min(1,Math.max(0,q.y+m[1]));_pdDsDrawQuad();});
+  });
+}
+function _pdDsDrawQuad(){var q=PD_DS.draftQuad,poly=_pdDsEl('pdDsPoly');if(!poly)return;poly.setAttribute('points',q.map(function(p){return p.x+','+p.y;}).join(' '));document.querySelectorAll('#pdDsStage .pd-ds-handle').forEach(function(h){var p=q[Number(h.getAttribute('data-k'))];h.style.left=(p.x*100)+'%';h.style.top=(p.y*100)+'%';});}
+function pdDsEditFull(){PD_DS.draftQuad=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];_pdDsDrawQuad();}
+function pdDsEditAuto(){var p=PD_DS.pages[PD_DS.editing],DS=window.PssmsDocScan;DS.loadImage(p.file).then(function(r){URL.revokeObjectURL(r.url);var s=DS.drawScaled(r.img,420),det=DS.detectQuad(s.getContext('2d').getImageData(0,0,s.width,s.height).data,s.width,s.height);if(!det.found)_pdToast('หาขอบกระดาษไม่เจอ ลากมุมเองได้เลย','info');PD_DS.draftQuad=det.quad.map(function(q){return{x:q.x/s.width,y:q.y/s.height};});_pdDsDrawQuad();});}
+function pdDsEditApply(){
+  var q=PD_DS.draftQuad,DS=window.PssmsDocScan;
+  // เรียงมุมใหม่ตามตำแหน่ง เผื่อคนลากสลับมุมกัน แล้วต้องเป็นสี่เหลี่ยมนูน
+  var c={x:(q[0].x+q[1].x+q[2].x+q[3].x)/4,y:(q[0].y+q[1].y+q[2].y+q[3].y)/4};
+  var sorted=q.slice().sort(function(a,b){return Math.atan2(a.y-c.y,a.x-c.x)-Math.atan2(b.y-c.y,b.x-c.x);});
+  var start=0;sorted.forEach(function(p,k){if(p.x+p.y<sorted[start].x+sorted[start].y)start=k;});
+  sorted=sorted.slice(start).concat(sorted.slice(0,start));
+  if(!DS.isConvex(sorted)||DS.quadArea(sorted)<0.02){_pdToast('มุมทั้ง 4 ต้องเป็นรูปสี่เหลี่ยม ลองลากใหม่','warning');return;}
+  var i=PD_DS.editing,p=PD_DS.pages[i];p.quad=sorted;p.found=true;PD_DS.editing=-1;_pdDsRefreshOne(i);
+}
+function _pdDsBuild(maxSide,quality){
+  var DS=window.PssmsDocScan,seq=PD_DS.seq,out=[],i=0;
+  return new Promise(function(resolve,reject){
+    (function next(){
+      if(seq!==PD_DS.seq){reject(new Error('ยกเลิกแล้ว'));return;}
+      if(i>=PD_DS.pages.length){resolve(DS.buildPdf(out));return;}
+      var p=PD_DS.pages[i++];_pdDsStatus('กำลังรวมเป็น PDF หน้า '+i+' / '+PD_DS.pages.length+'…');
+      DS.loadImage(p.file).then(function(r){URL.revokeObjectURL(r.url);var c=DS.renderPage(r.img,{quad:p.quad,mode:PD_DS.mode,turns:p.turns},maxSide);return DS.canvasToJpeg(c,quality).then(function(j){out.push({jpeg:j.bytes,width:c.width,height:c.height});c.width=c.height=0;});})
+        .then(function(){setTimeout(next,0);},reject);
+    })();
+  });
+}
+function pdDsFinish(){
+  if(PD_DS.busy||!PD_DS.pages.length)return;
+  var ai=!!(_pdDsEl('pdDsAi')&&_pdDsEl('pdDsAi').checked),name=(_pdDsEl('pdDsName').value||'').replace(/[\\\/:*?"<>|]+/g,' ').trim()||_pdDsDefaultName();
+  var limit=Number(PD_STATE.options.maxFilesPerActivity||10),max=Number(PD_STATE.options.maxUploadMB||25)*1024*1024;
+  if(PD_STATE.attachments.length+PD_STATE.pendingFiles.length>=limit){_pdToast('แนบได้สูงสุด '+limit+' ไฟล์ต่อกิจกรรม เอาไฟล์อื่นออกก่อน','warning');return;}
+  PD_DS.busy=true;_pdDsRender();
+  var AI_MAX=10*1024*1024;
+  _pdDsBuild(2000,0.8).then(function(bytes){
+    // ส่ง AI ได้ไม่เกิน 10 MB — ใหญ่กว่านั้นย่อทั้งชุดอีกรอบ ตัวหนังสือยังอ่านออกที่ 1600px
+    if((ai&&bytes.length>AI_MAX)||bytes.length>max)return _pdDsBuild(1600,0.65);
+    return bytes;
+  }).then(function(bytes){
+    if(bytes.length>max)throw new Error('ไฟล์ใหญ่เกิน '+(max/1024/1024)+' MB แบ่งเป็นสองไฟล์แทน');
+    var file=new File([bytes],name+'.pdf',{type:'application/pdf'}),pages=PD_DS.pages.length;
+    PD_STATE.pendingFiles.push(file);PD_STATE.uploadFailures=[];_pdRenderSelectedFiles();
+    _pdDsReset();
+    _pdToast('รวม '+pages+' หน้าเป็น '+file.name+' ('+(file.size/1024/1024).toFixed(1)+' MB) รอแนบเมื่อบันทึก','success');
+    if(ai){if(file.size<=AI_MAX){PD_STATE.scanFile=file;PD_STATE.scanText='';_pdScan();}else _pdToast('ไฟล์ใหญ่เกิน 10 MB จึงไม่ได้ส่งให้ AI อ่าน','warning');}
+  }).catch(function(e){if(!_pdDsEl('pdDsOverlay'))return;PD_DS.busy=false;_pdDsRender();_pdToast('รวมเป็น PDF ไม่สำเร็จ: '+_pdErr(e),'danger');});
+}
 </script>
