@@ -91,9 +91,29 @@ test('รับต่อด้วยครูคนเดิมหรือค�
   await query(`UPDATE users SET status=NULL WHERE username=$1`, [C]);
 });
 
+test('แบ่งรายคาบให้หลายคน + ครูที่รับต่อมีคาบชน → ปฏิเสธ เว้นแต่ยืนยัน allowClash', async () => {
+  const p1 = await addRow(A, 'ทด105', 'ม.4', '1', 'จันทร์', '6');
+  const p2 = await addRow(A, 'ทด105', 'ม.4', '1', 'อังคาร', '6');
+  const busy = await addRow(C, 'ทด106', 'ม.4', '2', 'อังคาร', '6');
+
+  // แยกรายคาบ: คาบจันทร์ไป B, คาบอังคารไป C ซึ่งมีสอนอยู่แล้ว
+  const items = [{ kind: 'timetable', rowIds: [p1], toId: B }, { kind: 'timetable', rowIds: [p2], toId: C }];
+  const msg = await denied('transferTeacherLoad', [{ fromId: A, term: TERM, year: YEAR, items }], 'admin');
+  assert.match(msg, /คาบชน 1 คาบ/);
+  assert.match(msg, /ม\.4\/1 กับ ม\.4\/2/);
+  const before = await query(`SELECT teacher_id FROM timetable WHERE id = ANY($1::int[]) ORDER BY id`, [[p1, p2]]);
+  assert.deepStrictEqual(before.rows.map(r => r.teacher_id), [A, A], 'ชนแล้วต้องไม่มีอะไรถูกเขียน');
+
+  const res = await ok('transferTeacherLoad', [{ fromId: A, term: TERM, year: YEAR, items, allowClash: true }], 'admin');
+  assert.strictEqual(res.moved.periods, 2);
+  const after = await query(`SELECT id, teacher_id FROM timetable WHERE id = ANY($1::int[])`, [[p1, p2, busy]]);
+  const by = Object.fromEntries(after.rows.map(r => [r.id, r.teacher_id]));
+  assert.deepStrictEqual([by[p1], by[p2], by[busy]], [B, C, C]);
+});
+
 test('ลบครูที่มีตารางสอนไม่ได้ — ชี้ไปที่การโอนแทน', async () => {
   const msg = await denied('deleteUser', [A], 'admin');
-  assert.match(msg, /เปลี่ยนครูกลางเทอม/);
+  assert.match(msg, /โอนคาบสอน/);
   const { rows } = await query(`SELECT 1 FROM users WHERE username=$1`, [A]);
   assert.strictEqual(rows.length, 1);
 });
@@ -162,11 +182,12 @@ test('โอนทั้งหมด + ครูที่ปรึกษา + �
   assert.strictEqual(list.find(t => t.id === B).active, true);
 });
 
-test('หน้าเว็บ: แท็บเปลี่ยนครูกลางเทอมมีจริง และฟังก์ชันที่เรียกมีอยู่', () => {
+test('หน้าเว็บ: แท็บโอนคาบสอนมีจริง และฟังก์ชันที่เรียกมีอยู่', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/Page_Admin_Timetable.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '../src/Scripts_Admin.html'), 'utf8');
   assert.match(page, /id="ttoTabTransfer"/);
-  for (const fn of ['ttoTransferLoad', 'ttoTransferSubmit', 'ttoTransferSetAll']) {
+  assert.match(page, /<\/i>โอนคาบสอน\s*</);
+  for (const fn of ['ttoTransferLoad', 'ttoTransferSubmit', 'ttoTransferSetAll', 'ttoTransferToggleSplit', '_ttoTransferMarkClash']) {
     assert.match(js, new RegExp(`function ${fn}\\(`), fn);
   }
 });

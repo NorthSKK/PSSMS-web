@@ -737,19 +737,25 @@ async function fnName([arg1, arg2, arg3]) { ... }
   ครูที่ปรึกษาประจำชั้น — ระบบสร้างเป็นชุดจันทร์–ศุกร์ แก้ทีละแถวแล้วชุดจะไม่ตรงกัน
 - เทสอยู่ที่ `test/timetable_admin.test.js` (ฝั่ง server + ตรวจ markup ว่ายังเป็น select)
 
-### เปลี่ยนครูกลางเทอม — `functions/teacherTransfer.js`
+### โอนคาบสอน (เปลี่ยนครูกลางเทอม) — `functions/teacherTransfer.js`
 
-แท็บที่ 5 ของหน้าจัดการตารางสอน (`#ttoTabTransfer`, `ttoTransferLoad` / `ttoTransferSetAll` /
+แท็บที่ 5 ของหน้าจัดการตารางสอน ชื่อแท็บ **โอนคาบสอน** (เดิม "เปลี่ยนครูกลางเทอม" — ผู้ใช้ขอเปลี่ยน 2026-12-09
+เพราะเคสจริงคือครูลาออกแล้วครูหลายคนแบ่งรับคาบ) (`#ttoTabTransfer`, `ttoTransferLoad` / `ttoTransferSetAll` /
 `ttoTransferSubmit` ใน `Scripts_Admin.html`) · ทั้งสอง RPC อยู่ใน `MANAGEMENT_ONLY`
 
 | RPC | args | |
 |---|---|---|
 | `getTeacherLoad` | `(teacherId, term, year)` | อ่านอย่างเดียว (`READONLY_ALLOWED`) คืน `{teacher, groups[], homeroom[], clubs[], futureSubs}` |
-| `transferTeacherLoad` | `({fromId, term, year, deactivate, items[]})` | items: `{kind:'timetable',rowIds,toId}` / `{kind:'homeroom',className,toId}` / `{kind:'club',clubId,toId}` |
+| `transferTeacherLoad` | `({fromId, term, year, deactivate, allowClash, items[]})` | items: `{kind:'timetable',rowIds,toId}` / `{kind:'homeroom',className,toId}` / `{kind:'club',clubId,toId}` |
 
 - **โอน = เปลี่ยน `timetable.teacher_id` ของเทอมที่เลือกเท่านั้น** ใน transaction เดียว
   ประวัติเช็คชื่อ/คะแนนผูกกับวิชา+ห้อง จึงตามไปอยู่กับครูที่รับต่อเอง · เทอมก่อนไม่แตะ
   · แถวที่ไม่ใช่ของครูเดิมแล้ว (มีคนแก้ระหว่างนั้น) = ล้มทั้งชุด
+- **แบ่งให้หลายคน**: เลือกครูต่อรายวิชา หรือกด "แยกรายคาบ" (`ttoTransferToggleSplit`) แล้วเลือกครูต่อคาบ
+  (item ละ 1 `rowIds`) · select ที่ `disabled` ไม่ถูกส่ง (`_ttoTransferItems`)
+- **คาบชน**: server ตรวจหลังย้ายทุกแถว (`_clashes`) ว่าครูที่รับต่อมีคาบอื่นวัน+คาบเดียวกันไหม (ไม่นับ HR/`-`)
+  ชน = ล้มทั้งชุด เว้นแต่ `allowClash:true` · หน้าเว็บเตือนสดจาก `_ttoAllRows` (`_ttoTransferMarkClash`)
+  แล้วถามยืนยัน "ยอมให้ชน" ไว้สำหรับไปสลับเวลาต่อในแท็บ "แลกตารางสอน"
 - ครูรับต่อเป็นที่ปรึกษาร่วมห้องนั้น/ชุมนุมนั้นอยู่แล้ว → ลบแถวของครูเดิมแทนการย้าย (ไม่ซ้อน)
 - **`deactivate`** ต้องโอนครบทุกคาบ+ชุมนุมของเทอมก่อน → `users.status='ย้าย/ลาออก'`
   · คาบสอนแทนที่ยังไม่ถึงวัน: ที่เขาเป็นคนสอนแทน → กลับ `รอจัด` · ของเขาเอง → `รอจัด` ลบ, ที่จัดแล้ว → `ยกเลิก`
@@ -2425,7 +2431,7 @@ test/
 ├── import.test.js       นำเข้าครู/นักเรียน/ตารางสอน + ห้าม hardcode ชื่อโรงเรียน
 ├── import_client.test.js  parser ฝั่งหน้าเว็บ + เทียบว่าตัดสินตรงกับ server
 ├── timetable_admin.test.js  แก้/ลบคาบเรียน — ช่องว่างต้องถูกปฏิเสธ ไม่ใช่เขียนทับเงียบ ๆ
-├── teacher_transfer.test.js  เปลี่ยนครูกลางเทอม — โอนเฉพาะเทอม, ล้มทั้งชุด, ปิดบัญชี, กันลบครู
+├── teacher_transfer.test.js  โอนคาบสอน — โอนเฉพาะเทอม, แบ่งรายคาบ/คาบชน, ล้มทั้งชุด, ปิดบัญชี, กันลบครู
 ├── student_clubs.test.js  ลงทะเบียนชุมนุม + ห้ามมี `<script>` ในไฟล์ Page_*.html
 ├── client_guards.test.js  กติกาฝั่งหน้าเว็บที่ไม่มีอะไรจับตอน build (ตัวเริ่มหน้ามีจริง,
 │                          oninput ของช่องคะแนน, ไม่ยิงซ้ำ error สิทธิ์, หน้าล่าสุดผูกกับเจ้าของ,
