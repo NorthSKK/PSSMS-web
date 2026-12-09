@@ -194,22 +194,50 @@ function scanPrompt() {
   return 'อ่านข้อความและภาพในเอกสาร PDF หรือภาพถ่าย แล้วสร้างร่างกิจกรรมพัฒนาวิชาชีพเป็น JSON ตาม schema เท่านั้น. ' +
     'PDF อาจสแกนเป็นรูป ไม่มี text layer; ภาพถ่ายอาจเอียงหรือมีเงา: ให้อ่านตัวอักษรจากภาพด้วย ไม่ใช่สรุปว่าไม่มีข้อมูลทันที. ' +
     'ห้ามแต่งข้อมูล: ถ้าอ่านไม่ออกหรือไม่พบข้อมูลให้ใช้สตริงว่างหรือ null. ' +
-    'วันที่เวลาใช้ ISO 8601 ตามเวลาประเทศไทย (Asia/Bangkok, UTC+7) และใช้ปีคริสต์ศักราช (ค.ศ.) เท่านั้น; ถ้าเอกสารใช้ พ.ศ. ให้ลบ 543 ก่อนตอบ. ' +
+    'หนังสือราชการไทยมักใช้เลขไทย ๐ ๑ ๒ ๓ ๔ ๕ ๖ ๗ ๘ ๙ (= 0 1 2 3 4 5 6 7 8 9): แปลงเป็นเลขอารบิกทีละหลักก่อนตีความ ' +
+    'และระวังเลขที่หน้าตาคล้ายกัน เช่น ๑/๓, ๔/๕, ๖/๙, ๘/๙ ให้ตรวจกับบริบท (วันในสัปดาห์ที่เขียนกำกับ ช่วงวันที่ เลขหน้า) ก่อนตอบ. ' +
+    'เดือนอาจเขียนเป็นชื่อเต็มหรือย่อ เช่น มกราคม/ม.ค. … ธันวาคม/ธ.ค.; เวลาอาจเขียนเป็น ๐๘.๓๐ น. หรือ 08.30 น. (= 08:30); ' +
+    '"ระหว่างวันที่ ๑๕ – ๑๗ ธันวาคม" หมายถึงเริ่มวันแรกและสิ้นสุดวันสุดท้าย. ' +
+    'วันที่เวลาใช้ ISO 8601 ตามเวลาประเทศไทย (Asia/Bangkok, UTC+7) และใช้ปีคริสต์ศักราช (ค.ศ.) เท่านั้น; ถ้าเอกสารใช้ พ.ศ. ให้ลบ 543 ก่อนตอบ ' +
+    '(พ.ศ. ย่อ ๒ หลัก เช่น ๖๙ = พ.ศ. ๒๕๖๙ = ค.ศ. 2026). ' +
+    'ถ้าเอกสารระบุแค่วันที่ไม่ระบุเวลา ให้ตอบเฉพาะวันที่ YYYY-MM-DD ห้ามเติมเวลา 00:00 เอง. ' +
+    'จำนวนชั่วโมงให้ใส่เฉพาะเมื่อเอกสารระบุไว้ (เช่น ๑๒ ชั่วโมง) ถ้าไม่ระบุให้เป็น null. ' +
     'ประเภทต้องเลือกจาก อบรม, สัมมนา, ประชุม, ไปราชการ, ศึกษาดูงาน; สถานะให้เป็น ร่าง.';
 }
 
-function normalizedScanDate(value) {
+const THAI_DIGITS = '๐๑๒๓๔๕๖๗๘๙';
+function arabicDigits(value) { return String(value).replace(/[๐-๙]/g, d => String(THAI_DIGITS.indexOf(d))); }
+const THAI_MONTHS = [['มกราคม','ม.ค.'],['กุมภาพันธ์','ก.พ.'],['มีนาคม','มี.ค.'],['เมษายน','เม.ย.'],['พฤษภาคม','พ.ค.'],['มิถุนายน','มิ.ย.'],['กรกฎาคม','ก.ค.'],['สิงหาคม','ส.ค.'],['กันยายน','ก.ย.'],['ตุลาคม','ต.ค.'],['พฤศจิกายน','พ.ย.'],['ธันวาคม','ธ.ค.']];
+/* "15 ธ.ค. 2569 08.30 น." → "15/12/2569 08:30" ให้ regex เดิมอ่านต่อได้ */
+function thaiMonthDate(raw) {
+  for (let i = 0; i < THAI_MONTHS.length; i += 1) {
+    for (const name of THAI_MONTHS[i]) {
+      const at = raw.indexOf(name);
+      if (at < 0) continue;
+      const m = /^(\d{1,2})\s*$/.exec(raw.slice(0, at).replace(/^วันที่\s*/, ''));
+      const rest = /^\s*(?:พ\.ศ\.\s*)?(\d{2}|\d{4})(?:\s*(?:เวลา\s*)?(\d{1,2})[:.](\d{2})\s*(?:น\.)?)?\s*$/.exec(raw.slice(at + name.length));
+      if (!m || !rest) return raw;
+      let year = rest[1].length === 2 ? 2500 + Number(rest[1]) : Number(rest[1]);
+      return `${m[1]}/${i + 1}/${year}` + (rest[2] ? ` ${rest[2]}:${rest[3]}` : '');
+    }
+  }
+  return raw;
+}
+
+function normalizedScanDate(value, fallbackTime) {
   if (value == null || String(value).trim() === '') return null;
-  const raw = String(value).trim();
+  const raw = thaiMonthDate(arabicDigits(String(value).trim()).replace(/\s+/g, ' '));
   let match = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:[ T](\d{1,2})[:.](\d{2})(?::(\d{2}))?)?$/.exec(raw);
   let year, month, day, hour, minute, second, offset = '';
   if (match) {
-    [, day, month, year, hour = '00', minute = '00', second = '00'] = match;
+    [, day, month, year, hour, minute, second = '00'] = match;
   } else {
     match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
     if (!match) return null;
-    [, year, month, day, hour = '00', minute = '00', second = '00', offset = ''] = match;
+    [, year, month, day, hour, minute, second = '00', offset = ''] = match;
   }
+  /* เอกสารบอกแค่วันที่ = ใช้เวลาราชการแทน 00:00 (เดิมวันสิ้นสุดกลายเป็นเที่ยงคืนต้นวัน) */
+  if (hour == null) { if (!fallbackTime) { hour = '00'; minute = '00'; } else { [hour, minute] = fallbackTime.split(':'); offset = ''; } }
   year = Number(year);
   if (year >= 2400 && year <= 2999) year -= 543;
   month = Number(month); day = Number(day); hour = Number(hour); minute = Number(minute); second = Number(second);
@@ -231,11 +259,15 @@ function normalizedScanDate(value) {
 function normalizeScanDraft(rawDraft) {
   const draft = { ...rawDraft };
   const warnings = [];
+  const fallback = { startsAt: '08:30', endsAt: '16:30' };
+  let timeGuessed = false;
   for (const field of ['startsAt', 'endsAt']) {
     const original = draft[field];
-    draft[field] = normalizedScanDate(original);
+    draft[field] = normalizedScanDate(original, fallback[field]);
+    if (draft[field] && !/\d[:.]\d{2}/.test(arabicDigits(String(original)).replace(/^\d{4}-\d{1,2}-\d{1,2}/, ''))) timeGuessed = true;
     if (original != null && String(original).trim() && !draft[field]) warnings.push(`${field === 'startsAt' ? 'วันเวลาเริ่ม' : 'วันเวลาสิ้นสุด'}ที่ AI อ่านได้ไม่ถูกต้อง กรุณาตรวจและกรอกใหม่`);
   }
+  if (timeGuessed) warnings.push('เอกสารไม่ระบุเวลา ระบบใส่เวลาราชการ 08:30–16:30 ไว้ให้ก่อน กรุณาตรวจ');
   if (draft.startsAt && draft.endsAt) {
     const spanMs = Date.parse(`${draft.endsAt}:00Z`) - Date.parse(`${draft.startsAt}:00Z`);
     if (spanMs < 0) {
@@ -342,7 +374,8 @@ async function scanProfessionalDevelopmentText([text], user) {
   const body = clean(text, SOURCE_NOTE_MAX);
   if (body.length < 10) throw new Error('วางข้อความที่ได้รับก่อน แล้วค่อยให้ AI อ่าน');
   if (!String(process.env.OPENAI_API_KEY || '').trim()) throw new Error(SCAN_DISABLED_MESSAGE);
-  const draft = await scanWithOpenAI({ type: 'input_text', text: 'ข้อความต่อไปนี้คือหนังสือเชิญหรือคำสั่งที่ส่งมาทางแชท (อาจมีลิงก์ปน ไม่ต้องเปิดลิงก์):\n\n' + body }, user);
+  /* แปลงเลขไทยเป็นอารบิกก่อนส่ง (ข้อความที่เก็บไว้ยังเป็นต้นฉบับ) — ตัดปัญหาอ่านหลักสลับ */
+  const draft = await scanWithOpenAI({ type: 'input_text', text: 'ข้อความต่อไปนี้คือหนังสือเชิญหรือคำสั่งที่ส่งมาทางแชท (อาจมีลิงก์ปน ไม่ต้องเปิดลิงก์ · เลขไทยแปลงเป็นเลขอารบิกให้แล้ว):\n\n' + arabicDigits(body) }, user);
   return { status: 'success', ...normalizeScanDraft(draft) };
 }
-module.exports={scanProfessionalDevelopmentText,getProfessionalDevelopmentCalendar,MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};
+module.exports={normalizeScanDraft,scanProfessionalDevelopmentText,getProfessionalDevelopmentCalendar,MAX_ATTACH_MB,MAX_ATTACHMENTS,ATTACH_EXTS,UPLOAD_DISABLED_MESSAGE,getProfessionalDevelopmentOptions,getProfessionalDevelopmentActivities,getProfessionalDevelopmentActivity,saveProfessionalDevelopmentActivity,deleteProfessionalDevelopmentActivity,getDeletedProfessionalDevelopmentActivities,restoreProfessionalDevelopmentActivity,attachProfessionalDevelopmentFile,getProfessionalDevelopmentFileTicket,deleteProfessionalDevelopmentFile,getProfessionalDevelopmentPeople,getProfessionalDevelopmentExport,getProfessionalDevelopmentNotifications,markProfessionalDevelopmentNotificationRead,scanProfessionalDevelopmentPdf,purgeExpired};

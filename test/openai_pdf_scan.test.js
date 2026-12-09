@@ -241,3 +241,36 @@ test('ข้อความจาก LINE ส่งให้ OpenAI เป็น
     else process.env.OPENAI_API_KEY = previousKey;
   }
 });
+
+test('เลขไทยและเดือนไทยจาก AI แปลงเป็นวันเวลาได้ · เอกสารบอกแค่วันที่ใช้เวลาราชการแทน 00:00', () => {
+  const { normalizeScanDraft } = require('../functions/professionalDevelopment');
+  const cases = [
+    [{ startsAt: '๒๕๖๙-๑๒-๑๕T๐๘:๓๐', endsAt: '๒๕๖๙-๑๒-๑๕T๑๖:๐๐' }, '2026-12-15T08:30', '2026-12-15T16:00', false],
+    [{ startsAt: '2026-12-15', endsAt: '2026-12-17' }, '2026-12-15T08:30', '2026-12-17T16:30', true],
+    [{ startsAt: '15 ธ.ค. 2569 08.30 น.', endsAt: '๑๗ ธันวาคม ๖๙' }, '2026-12-15T08:30', '2026-12-17T16:30', true],
+    [{ startsAt: '2026-12-15T09:00:00+07:00', endsAt: '2026-12-15T16:00' }, '2026-12-15T09:00', '2026-12-15T16:00', false],
+  ];
+  for (const [input, start, end, guessed] of cases) {
+    const { draft, warnings } = normalizeScanDraft(input);
+    assert.equal(draft.startsAt, start, JSON.stringify(input));
+    assert.equal(draft.endsAt, end, JSON.stringify(input));
+    assert.equal(warnings.some(w => /ไม่ระบุเวลา/.test(w)), guessed, JSON.stringify(input));
+  }
+});
+
+test('ข้อความจาก LINE ที่เป็นเลขไทย ส่งให้ AI เป็นเลขอารบิก', async () => {
+  const previousKey = process.env.OPENAI_API_KEY;
+  const originalFetch = global.fetch;
+  const pd = require('../functions/professionalDevelopment');
+  let sent;
+  try {
+    process.env.OPENAI_API_KEY = 'test-key';
+    global.fetch = async (_url, options) => { sent = JSON.parse(options.body).input[0].content[1].text; return { ok: true, json: async () => ({ output_text: JSON.stringify({ title: 'อบรม', startsAt: null, endsAt: null }) }) }; };
+    await pd.scanProfessionalDevelopmentText(['อบรม วันที่ ๑๕ ธันวาคม ๒๕๖๙ เวลา ๐๘.๓๐ น.'], { id: 'teacher1' });
+    assert.match(sent, /15 ธันวาคม 2569 เวลา 08\.30/);
+    assert.doesNotMatch(sent, /[๐-๙]/);
+  } finally {
+    global.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previousKey;
+  }
+});
