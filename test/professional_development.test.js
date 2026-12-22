@@ -263,3 +263,48 @@ test('ข้อความ / ลิงก์ที่ได้รับ (เช
   }
   await denied('scanProfessionalDevelopmentText', [note], 'student');
 });
+
+test('ลิงก์หลักฐาน: บันทึก อ่านคืน คงค่าเดิมเมื่อไม่ส่ง และล้างได้ แม้ยังไม่เปิดอัปโหลดไฟล์', async t => {
+  t.mock.method(storage, 'isConfigured', () => false);
+  assert.equal((await ok('getProfessionalDevelopmentOptions', [], 'teacher1')).maxLinksPerActivity, 20);
+  const base = { title: 'อบรมทดสอบลิงก์หลักฐาน', type: 'อบรม', startsAt: '2026-12-15T09:00', status: 'ร่าง' };
+  const created = await ok('saveProfessionalDevelopmentActivity', [{ ...base, evidenceLinks: [
+    { url: ' https://example.com/cert?id=1 ', label: ' เกียรติบัตร ' },
+    { url: 'drive.google.com/file/d/abc', label: '' },
+    { url: 'https://example.com/cert?id=1', label: 'ซ้ำ' },
+  ] }], 'teacher1');
+  const want = [
+    { url: 'https://example.com/cert?id=1', label: 'เกียรติบัตร' },
+    { url: 'https://drive.google.com/file/d/abc', label: '' },
+  ];
+  const read = async () => (await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1')).evidenceLinks;
+  assert.deepEqual(await read(), want);
+  const listed = (await ok('getProfessionalDevelopmentActivities', [], 'teacher1')).find(a => a.id === created.id);
+  assert.deepEqual(listed.evidenceLinks, want);
+  const exported = await ok('getProfessionalDevelopmentExport', [created.id], 'teacher1');
+  assert.deepEqual(exported.activity.evidenceLinks, want);
+  assert.match(exported.ics, /drive\.google\.com\/file\/d\/abc/);
+
+  // หน้าเว็บรุ่นเก่าที่เปิดค้างไว้ไม่ส่ง field นี้ — ต้องไม่ล้างลิงก์
+  await ok('saveProfessionalDevelopmentActivity', [{ ...base, id: created.id }], 'teacher1');
+  assert.deepEqual(await read(), want);
+  await ok('saveProfessionalDevelopmentActivity', [{ ...base, id: created.id, evidenceLinks: [] }], 'teacher1');
+  assert.deepEqual(await read(), []);
+  const plain = await ok('saveProfessionalDevelopmentActivity', [base], 'teacher1');
+  assert.deepEqual((await ok('getProfessionalDevelopmentActivity', [plain.id], 'teacher1')).evidenceLinks, []);
+});
+
+test('ลิงก์หลักฐานที่ไม่ปลอดภัยหรือเกินจำนวนถูกปฏิเสธ โดยไม่เขียนอะไรลงฐานข้อมูล', async () => {
+  const title = 'อบรมทดสอบลิงก์ต้องไม่ถูกบันทึก';
+  const save = evidenceLinks => denied('saveProfessionalDevelopmentActivity', [{ title, type: 'อบรม', startsAt: '2026-12-15T09:00', evidenceLinks }], 'teacher1');
+  for (const url of ['javascript:alert(1)', 'data:text/html,<script>1</script>', 'ftp://example.com/a', 'ไม่ใช่ลิงก์', 'https://a b.com/x']) {
+    assert.match(await save([{ url }]), /ลิงก์หลักฐานไม่ถูกต้อง/, url);
+  }
+  assert.match(await save([{ url: 'https://user:pass@example.com/' }]), /รหัสผ่าน/);
+  assert.match(await save([{ url: '  ' }]), /กรุณาวางลิงก์/);
+  assert.match(await save('https://example.com'), /รูปแบบ/);
+  assert.match(await save([{ url: 'https://example.com/' + 'a'.repeat(2000) }]), /ยาวเกิน/);
+  assert.match(await save(Array.from({ length: 21 }, (_, i) => ({ url: `https://example.com/${i}` }))), /ไม่เกิน 20 ลิงก์/);
+  const { rows } = await query('SELECT count(*)::int n FROM professional_development_activities WHERE title=$1', [title]);
+  assert.equal(rows[0].n, 0);
+});

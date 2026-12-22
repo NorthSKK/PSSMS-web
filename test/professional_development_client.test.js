@@ -482,3 +482,28 @@ test('ปฏิทิน: กิจกรรมพัฒนาวิชาชี
     'กดกิจกรรมพัฒนาวิชาชีพต้องไม่เปิดโมดัลแก้ปฏิทินโรงเรียน');
   assert.match(src('Scripts_Professional_Development.html'), /window\._pdOpenId[\s\S]{0,120}pdEdit\(openId\)/);
 });
+
+test('ลิงก์หลักฐาน: กติกาตรวจฝั่งหน้าเว็บตรงกับ server และการรีเฟรชไฟล์ไม่ล้างลิงก์ที่ยังไม่บันทึก', () => {
+  const script = src('Scripts_Professional_Development.html');
+  const client = { URL, document: { getElementById: () => null } };
+  vm.runInNewContext(script.replace(/^\s*<script>|<\/script>\s*$/g, ''), client);
+
+  const serverSrc = fs.readFileSync(path.join(__dirname, '../functions/professionalDevelopment.js'), 'utf8');
+  const from = serverSrc.indexOf('function evidenceLinks('), to = serverSrc.indexOf('function toDate(');
+  assert.ok(from > 0 && to > from);
+  const server = { URL };
+  vm.runInNewContext(`const MAX_LINKS=20,MAX_LINK_URL=2000,clean=v=>String(v==null?'':v).trim();${serverSrc.slice(from, to)}
+    this.one = url => evidenceLinks([{ url }])[0].url;`, server);
+
+  const run = (fn, v) => { try { return fn(v); } catch (e) { return 'ERR ' + e.message; } };
+  for (const url of ['https://drive.google.com/file/d/1/view?usp=sharing', ' drive.google.com/x ', 'example.com:8080/a',
+    'http://ตัวอย่าง.ไทย/เกียรติบัตร', '', 'javascript:alert(1)', 'data:text/html,x', 'ftp://a.com/x', 'ข้อความเฉยๆ',
+    'https://a.com/x y', 'https://u:p@a.com/', 'u@a.com', 'https://', 'https://a.com/' + 'x'.repeat(2000)]) {
+    assert.equal(run(client._pdNormalizeLink, url), run(server.one, url), url.slice(0, 40));
+  }
+
+  client.PD_STATE.links = [{ url: 'https://a.com', label: '' }];
+  client._pdApi = (_fn, _args, ok) => ok({ attachments: [], evidenceLinks: [] });
+  client._pdRefreshDetail(1);
+  assert.equal(client.PD_STATE.links.length, 1);
+});
