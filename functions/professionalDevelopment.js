@@ -13,6 +13,8 @@ const TYPES = ['อบรม', 'สัมมนา', 'ประชุม', 'ไ�
 const STATUSES = ['ร่าง', 'เสร็จสิ้น', 'ยกเลิก'];
 const MAX_ATTACH_MB = 25;
 const MAX_ATTACHMENTS = 20;
+const MAX_LINKS = 20;
+const MAX_LINK_URL = 2000;
 const ATTACH_EXTS = ['pdf', 'jpg', 'png', 'webp', 'docx'];
 const UPLOAD_DISABLED_MESSAGE = 'ยังไม่เปิดให้อัปโหลดไฟล์ — แจ้งผู้ดูแลระบบ';
 const TRASH_DAYS = 30;
@@ -27,6 +29,29 @@ function activityHours(value, startsAt, endsAt) {
   return number(hundredths / 100, 9999.99);
 }
 function activityId(v) { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new Error('ไม่พบกิจกรรม'); return n; }
+/* ลิงก์หลักฐาน — คืน null เมื่อ client ไม่ส่ง field มา (หน้าที่เปิดค้างไว้ก่อนอัปเดต) เพื่อให้คงค่าเดิม
+   รับเฉพาะ http/https เพราะหน้าเว็บเอาไปทำเป็นลิงก์ให้กด (javascript: / data: รันโค้ดได้) */
+function evidenceLinks(input) {
+  if (input === undefined) return null;
+  if (!Array.isArray(input)) throw new Error('รูปแบบลิงก์หลักฐานไม่ถูกต้อง');
+  const seen = new Set(), out = [];
+  for (const raw of input) {
+    let url = String(raw?.url ?? '').trim();
+    if (!url) throw new Error('กรุณาวางลิงก์หลักฐาน');
+    // วางมาแบบไม่มี https:// เช่น drive.google.com/x
+    if (/^[^\s/:@?#]+\.[^\s/:@?#]+(:\d+)?([/?#]|$)/.test(url)) url = `https://${url}`;
+    if (url.length > MAX_LINK_URL) throw new Error(`ลิงก์หลักฐานยาวเกิน ${MAX_LINK_URL.toLocaleString('en-US')} ตัวอักษร`);
+    let parsed = null;
+    try { parsed = new URL(url); } catch { /* แจ้งข้อความเดียวกันข้างล่าง */ }
+    if (!parsed || /\s/.test(url) || !['http:', 'https:'].includes(parsed.protocol)) throw new Error('ลิงก์หลักฐานไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https://');
+    if (parsed.username || parsed.password) throw new Error('ลิงก์หลักฐานต้องไม่มีชื่อผู้ใช้หรือรหัสผ่านอยู่ในลิงก์');
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, label: clean(raw.label, 200) });
+  }
+  if (out.length > MAX_LINKS) throw new Error(`แนบลิงก์ได้ไม่เกิน ${MAX_LINKS} ลิงก์ต่อกิจกรรม`);
+  return out;
+}
 function toDate(v, field, required = false) {
   const s = String(v || '').trim();
   if (!s && !required) return null;
@@ -69,7 +94,7 @@ async function purgeExpired() {
     } finally { client.release(); }
   }
 }
-function row(r) { return { id:r.id, title:r.title, type:r.activity_type, startsAt:r.starts_at, endsAt:r.ends_at, location:r.location, organizer:r.organizer, objective:r.objective, details:r.details, sourceNote:r.source_note||'', status:r.status, hours:r.hours == null ? null : Number(r.hours), expenses:r.expenses == null ? null : Number(r.expenses), participantCount:Number(r.participant_count || 0), attachmentCount:Number(r.attachment_count || 0), createdAt:r.created_at, updatedAt:r.updated_at, deletedAt:r.deleted_at || null }; }
+function row(r) { return { id:r.id, title:r.title, type:r.activity_type, startsAt:r.starts_at, endsAt:r.ends_at, location:r.location, organizer:r.organizer, objective:r.objective, details:r.details, sourceNote:r.source_note||'', evidenceLinks:r.evidence_links||[], status:r.status, hours:r.hours == null ? null : Number(r.hours), expenses:r.expenses == null ? null : Number(r.expenses), participantCount:Number(r.participant_count || 0), attachmentCount:Number(r.attachment_count || 0), createdAt:r.created_at, updatedAt:r.updated_at, deletedAt:r.deleted_at || null }; }
 async function details(activity) {
   const [p, f] = await Promise.all([
     query('SELECT id,participant_kind,reference_id,label,role_label,class_name FROM professional_development_participants WHERE activity_id=$1 ORDER BY id',[activity.id]),
@@ -106,16 +131,17 @@ async function saveProfessionalDevelopmentActivity([data], user) {
   await purgeExpired(); const d=data || {}, id=d.id ? activityId(d.id) : null, title=clean(d.title,200), type=clean(d.type,30);
   if (!title) throw new Error('กรุณาระบุชื่อกิจกรรม'); if (!TYPES.includes(type)) throw new Error('ประเภทกิจกรรมไม่ถูกต้อง');
   const starts=toDate(d.startsAt,'วันเริ่ม',true), ends=toDate(d.endsAt,'วันสิ้นสุด'); if (ends && new Date(ends) < new Date(starts)) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่ม');
-  const values=[title,type,starts,ends,clean(d.location,300),clean(d.organizer,300),clean(d.objective,2000),clean(d.details,6000),STATUSES.includes(d.status)?d.status:'ร่าง',activityHours(d.hours,starts,ends),number(d.expenses,999999999),clean(d.sourceNote,SOURCE_NOTE_MAX)];
+  const links=evidenceLinks(d.evidenceLinks);
+  const values=[title,type,starts,ends,clean(d.location,300),clean(d.organizer,300),clean(d.objective,2000),clean(d.details,6000),STATUSES.includes(d.status)?d.status:'ร่าง',activityHours(d.hours,starts,ends),number(d.expenses,999999999),clean(d.sourceNote,SOURCE_NOTE_MAX),links && JSON.stringify(links)];
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     let saved;
     if (id) {
       await own(id,user,false,client,true);
-      const r=await client.query(`UPDATE professional_development_activities SET title=$1,activity_type=$2,starts_at=$3,ends_at=$4,location=$5,organizer=$6,objective=$7,details=$8,status=$9,hours=$10,expenses=$11,source_note=$12,updated_at=NOW() WHERE id=$13 RETURNING *`,[...values,id]); saved=r.rows[0];
+      const r=await client.query(`UPDATE professional_development_activities SET title=$1,activity_type=$2,starts_at=$3,ends_at=$4,location=$5,organizer=$6,objective=$7,details=$8,status=$9,hours=$10,expenses=$11,source_note=$12,evidence_links=COALESCE($13::jsonb,evidence_links),updated_at=NOW() WHERE id=$14 RETURNING *`,[...values,id]); saved=r.rows[0];
     } else {
-      const r=await client.query(`INSERT INTO professional_development_activities(owner_id,owner_name,title,activity_type,starts_at,ends_at,location,organizer,objective,details,status,hours,expenses,source_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,[idOf(user),await ownerName(user,client),...values]); saved=r.rows[0];
+      const r=await client.query(`INSERT INTO professional_development_activities(owner_id,owner_name,title,activity_type,starts_at,ends_at,location,organizer,objective,details,status,hours,expenses,source_note,evidence_links) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,COALESCE($15::jsonb,'[]'::jsonb)) RETURNING *`,[idOf(user),await ownerName(user,client),...values]); saved=r.rows[0];
     }
     await replaceParticipants(saved.id,d.participants,client);
     await client.query('COMMIT');
@@ -135,6 +161,7 @@ function getProfessionalDevelopmentOptions() {
   return {
     maxUploadMB: MAX_ATTACH_MB,
     maxFilesPerActivity: MAX_ATTACHMENTS,
+    maxLinksPerActivity: MAX_LINKS,
     allowedExts: ATTACH_EXTS.slice(),
     allowedLabel: storageTypes.labels(ATTACH_EXTS),
     uploadEnabled,
@@ -170,7 +197,7 @@ async function getProfessionalDevelopmentCalendar(_args, user) {
     start: r.starts, end: r.ends || null, ownerName: r.owner_name, mine: String(r.owner_id) === me }));
 }
 function escIcs(s){return String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');} function icsDate(iso){return new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');}
-async function getProfessionalDevelopmentExport([id],user) { const a=await details(await own(id,user)); const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PSSMS//Professional Development//TH','BEGIN:VEVENT',`UID:pd-${a.id}@pssms`, `DTSTAMP:${icsDate(new Date().toISOString())}`,`DTSTART:${icsDate(a.startsAt)}`,a.endsAt?`DTEND:${icsDate(a.endsAt)}`:'',`SUMMARY:${escIcs(a.title)}`,`LOCATION:${escIcs(a.location)}`,`DESCRIPTION:${escIcs([a.type,a.organizer,a.objective,a.details].filter(Boolean).join('\\n'))}`,'END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n')+'\r\n'; return {activity:a,ics,formats:{pdf:'print',docx:'document-data'},note:'ใช้ activity เป็นข้อมูลสำหรับหน้า print/PDF และตัวสร้าง DOCX ฝั่ง client; ระบบไม่มีไลบรารีสร้างเอกสารบนเซิร์ฟเวอร์'}; }
+async function getProfessionalDevelopmentExport([id],user) { const a=await details(await own(id,user)); const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PSSMS//Professional Development//TH','BEGIN:VEVENT',`UID:pd-${a.id}@pssms`, `DTSTAMP:${icsDate(new Date().toISOString())}`,`DTSTART:${icsDate(a.startsAt)}`,a.endsAt?`DTEND:${icsDate(a.endsAt)}`:'',`SUMMARY:${escIcs(a.title)}`,`LOCATION:${escIcs(a.location)}`,`DESCRIPTION:${escIcs([a.type,a.organizer,a.objective,a.details,...a.evidenceLinks.map(l=>l.url)].filter(Boolean).join('\\n'))}`,'END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n')+'\r\n'; return {activity:a,ics,formats:{pdf:'print',docx:'document-data'},note:'ใช้ activity เป็นข้อมูลสำหรับหน้า print/PDF และตัวสร้าง DOCX ฝั่ง client; ระบบไม่มีไลบรารีสร้างเอกสารบนเซิร์ฟเวอร์'}; }
 async function getProfessionalDevelopmentNotifications(_args,user) { await purgeExpired(); const today=schoolToday(); if (!await license.isLocked()) await query(`INSERT INTO professional_development_notifications(activity_id,owner_id,message)
  SELECT id,owner_id,'กิจกรรม "' || title || '" จบมาแล้ว 2 วัน กรุณาตรวจและบันทึกรายละเอียดให้ครบ'
  FROM professional_development_activities WHERE owner_id=$1 AND deleted_at IS NULL
