@@ -18,7 +18,7 @@ GitHub Actions รันสองเขตเวลาทุก PR (`.github/wor
 
 | เรื่อง | ไฟล์ |
 |---|---|
-| สิทธิ์ | `test/permissions.test.js` |
+| สิทธิ์ | `test/permissions.test.js` `test/student_access.test.js` |
 | เช็คชื่อและ มส. | `test/attendance.test.js` `test/auto_ms.test.js` |
 | คะแนนและเกรด | `test/scores.test.js` `test/final_grades.test.js` `test/risk_watch.test.js` |
 | ตารางสอนและโอนคาบ | `test/timetable_admin.test.js` `test/teacher_transfer.test.js` |

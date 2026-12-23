@@ -50,6 +50,9 @@ const MANAGEMENT_ONLY = new Set([
   'deleteSarabun',
   // ถังขยะสื่อการสอน — ครูลบการ์ดตัวเองได้ แต่การกู้คืนเป็นของ Admin
   'restoreMediaCard', 'getDeletedMediaCards', 'getMediaStorageStatus',
+  // ใบลาของทั้งโรงเรียน (มีเหตุผลการลา) และการพิจารณา — ครูดูของตัวเองผ่าน getLeaveRequestBundle
+  'getAllLeaves', 'getPendingLeaves', 'getPendingSubstitutes', 'reviewLeave',
+  'getAdminDashboardBundle',
 ]);
 
 const TEACHER_OR_MANAGEMENT = new Set([
@@ -58,7 +61,7 @@ const TEACHER_OR_MANAGEMENT = new Set([
   'saveScoreGridStudentNumbers',
   'saveDetailedLessonRecord', 'updateDetailedLessonRecord', 'deleteDetailedLessonRecord',
   'saveMorningActivityBatch', 'createClub', 'updateClub', 'teacherUpdateTimetableRow',
-  'saveStudentRemarkDirectly', 'saveLeaveRequest', 'updateLeave', 'deleteLeave', 'reviewLeave',
+  'saveStudentRemarkDirectly', 'saveLeaveRequest', 'updateLeave', 'deleteLeave',
   'saveSubstituteAssignment', 'confirmSubstitute', 'saveBudget', 'saveSarabun',
   'requestSarabunNumber', 'updateTaskStatus',
   // สถิติเข้าชุมนุมรายคนของทั้งชุมนุม เป็นของครูที่ปรึกษาชุมนุม ไม่ใช่ของนักเรียนที่อยู่ในนั้น
@@ -70,6 +73,18 @@ const TEACHER_OR_MANAGEMENT = new Set([
   'deleteMediaFile', 'renameMediaFile', 'reorderMediaFiles',
   // สรุปเกรดท้ายเทอม — ตัวฟังก์ชันเช็คต่อด้วย verifyTeacherOwnsSubject รายวิชา×ห้อง
   'getFinalGradePreview', 'finalizeGrades',
+]);
+
+// ทุกอย่างที่คนซึ่งไม่ใช่บุคลากร (นักเรียน) เรียกได้ — **allowlist ไม่ใช่ denylist**
+// ฟังก์ชันใหม่ที่ไม่ได้เติมชื่อที่นี่ นักเรียนเรียกไม่ได้โดยปริยาย
+// ⚠️ ตัวที่คืนข้อมูลรายคนต้องผ่าน resolveStudentId ข้างในก่อนถึงจะเติมชื่อได้
+const STUDENT_ALLOWED = new Set([
+  ...PUBLIC_FNS,
+  'createProblemReport', 'getLicenseStatus', 'getAvailableTerms', 'getPage',
+  'getStudentDashboardBundle', 'getStudentWeeklyTimetable', 'getStudentAcademicSummary',
+  'getClubList', 'getMyClub', 'registerToClub', 'unregisterFromClub',
+  'getSavingsBalance', 'getSavingsHistory', 'getCalendarEvents',
+  'getMediaCards', 'getMediaCardOptions', 'getMediaCardFiles', 'getMediaFileTicket',
 ]);
 
 // บุคลากรทั้งหมด (ครู + Admin + Executive) — กันแค่ "ไม่ใช่นักเรียน"
@@ -313,7 +328,7 @@ const handlers = {
 
   // Leave & substitutes — reads
   getPendingLeaves:                (args) => leaveBundle.getPendingLeaves(args),
-  getLeaveRequestBundle:           (args) => leaveBundle.getLeaveRequestBundle(args),
+  getLeaveRequestBundle:           (args, user) => leaveBundle.getLeaveRequestBundle(args, user),
   getPendingSubstitutes:           (args) => leaveBundle.getPendingSubstitutes(args),
   // Leave — writes
   saveLeaveRequest:                (args, user) => leaveWrite.saveLeaveRequest(args, user),
@@ -434,8 +449,9 @@ const handlers = {
   reorderMediaFiles:               (args, user) => mediaCards.reorderMediaFiles(args, user),
 
   // Todo (in-memory)
-  getTodoList:                     require('../functions/getTodoList'),
-  saveTodoList:                    async ([userId, json]) => { await require('../functions/getTodoList').save(userId, json); return { status: 'success', message: 'บันทึกสำเร็จ' }; },
+  // เจ้าของรายการคือคนใน JWT เสมอ รหัสที่หน้าเว็บส่งมาไม่ใช้
+  getTodoList:                     (_args, user) => require('../functions/getTodoList')([user.id]),
+  saveTodoList:                    async ([, json], user) => { await require('../functions/getTodoList').save(user.id, json); return { status: 'success', message: 'บันทึกสำเร็จ' }; },
 };
 
 router.post('/:fnName', async (req, res) => {
@@ -473,6 +489,7 @@ router.post('/:fnName', async (req, res) => {
     else if (ADMIN_OR_EXECUTIVE.has(fnName)) adminOrExecutive(user);
     else if (STAFF_ONLY.has(fnName)) staffOnly(user);
     else if (TEACHER_OR_MANAGEMENT.has(fnName)) teacherOrManagement(user);
+    else if (!STUDENT_ALLOWED.has(fnName)) staffOnly(user);
   } catch (e) {
     return res.json({ __error: e.message });
   }
