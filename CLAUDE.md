@@ -9,6 +9,8 @@
 
 พัฒนาโดย: ครูน๊อต ศิกษก เดินรีบรัมย์
 
+**แผนที่ทั้งระบบแบบสั้นอยู่ที่ [`docs/wiki/`](docs/wiki/README.md)** — เปิดหน้าของเรื่องที่จะแก้ก่อนไล่โค้ด
+
 ## โมเดลการติดตั้ง — สำคัญต่อทุกการตัดสินใจ
 
 ระบบนี้กำลังทำเป็น**ผลิตภัณฑ์ขายให้โรงเรียนอื่น** ไม่ใช่ระบบของโรงเรียนเดียวอีกต่อไป
@@ -2060,6 +2062,12 @@ Frontend เช็ค `res.status === 'success'` ทุก write function. ค�
 
 ### Route-level authorization (`routes/gas.js`)
 
+**`STUDENT_ALLOWED` เป็น allowlist** — คนที่ไม่ใช่บุคลากรเรียกได้เฉพาะชื่อในนั้น ฟังก์ชันใหม่จึงปิด
+สำหรับนักเรียนโดยปริยาย · ทำหน้าใหม่ให้นักเรียนต้องเติมชื่อที่นี่และใน `test/student_access.test.js`
+(ข้อมูลรายคนต้องผ่าน `resolveStudentId`) · ใบลาทั้งโรงเรียน (`getAllLeaves` `getPendingLeaves`
+`getPendingSubstitutes`) และ `reviewLeave` เป็น `MANAGEMENT_ONLY` ครูดูของตัวเองผ่าน
+`getLeaveRequestBundle` · todo ผูกกับ `user.id` จาก JWT ไม่ใช่รหัสที่ส่งมา
+
 ```js
 ADMIN_ONLY    = Set{ addUser, editUser, deleteUser, importCSV, saveSystemConfig,
                      timetable admin writes, approveLeave, assignSubstitute,
@@ -2074,7 +2082,7 @@ TEACHER_OR_ADMIN = Set{ saveAttendanceBatch, saveMassiveAttendanceGrid,
 ```
 
 ⚠️ **RPC ที่คืนข้อมูลของ "คนอื่นทั้งกลุ่ม" ต้องมีเจ้าของกลุ่มเป็นคนเรียก** — ไม่อยู่ในเซ็ตไหนเลย
-= ใครที่ล็อกอินได้ก็เรียกได้ รวมนักเรียน · `getClubAttendanceSummary` (ชื่อ+% เข้าชุมนุม
+= บุคลากรทุกคนเรียกได้ · `getClubAttendanceSummary` (ชื่อ+% เข้าชุมนุม
 ของสมาชิกทั้งชุมนุม) เคยเปิดกว้างแบบนั้น แบบเดียวกับที่ `getSarabunHistory` เคยเป็น
 
 **`STAFF_ONLY` = ครู + Admin + Executive** (`staffOnly()` ใน `lib/permissions.js`) —
@@ -2423,6 +2431,7 @@ test/
 ├── helpers/api.js       boot app in-process (port 0) + call/ok/denied + tokens
 │                        TOKENS: admin / teacher1 / teacher2 / student / executive
 ├── helpers/fixtures.js  ค่าคงที่ที่ต้องตรงกับ db/seed-dev.js
+├── student_access.test.js  นักเรียนเรียกได้เฉพาะ allowlist + ใบลา/todo ผูกกับเจ้าของ
 ├── permissions.test.js  auth, ADMIN_ONLY, ownership, admin bypass
 ├── attendance.test.js   session overwrite, teacher_id จาก JWT, getSemesterReport, 'โดด'
 ├── scores.test.js       ล้างคะแนน=ลบแถว, completeness gate, remark, leading zero
@@ -2561,6 +2570,8 @@ test/
 - New endpoint → relevant section + frontend call example
 - Function signature → "Function Signature Convention" examples list
 - Bug fix ที่ behavior เปลี่ยน → conventions / relevant section
+- ทุกข้อข้างบน → หน้าที่เกี่ยวข้องใน `docs/wiki/` ตาม `docs/wiki/rules.md`
+  (`test/wiki.test.js` แดงเมื่อมีไฟล์ใน `functions/` หน้าเว็บ หรือตารางใหม่ที่ wiki ไม่ได้พูดถึง)
 - **Migration → แก้ `db/schema.sql` ให้ตรงกันด้วย** ไม่ใช่แค่เพิ่มไฟล์ใน `db/migrations/`
   (DB ของโรงเรียนใหม่สร้างจาก `schema.sql` ไม่ได้ไล่รัน migration)
 - เพิ่มตารางที่เก็บ **ชื่อคนซ้ำ** (denormalised) → เพิ่มใน `NAME_COPIES` ของ `db/seed-demo.js`

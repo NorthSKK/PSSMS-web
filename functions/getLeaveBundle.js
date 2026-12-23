@@ -1,4 +1,5 @@
 const { query } = require('../lib/db');
+const { resolveTeacherId } = require('../lib/permissions');
 
 const fmtDate = (d) => d instanceof Date ? d.toISOString().slice(0, 10) : (d ? String(d).slice(0, 10) : '');
 
@@ -32,7 +33,8 @@ const LEAVE_LIMITS = {
   'ลาคลอด': 90, 'ลาบวช': 120,
 };
 
-async function getLeaveRequestBundle([teacherId, year]) {
+async function getLeaveRequestBundle([payloadTeacherId, year], user) {
+  const teacherId = resolveTeacherId(user, payloadTeacherId);
   const params = [teacherId];
   let sql = `SELECT * FROM leave_records WHERE teacher_id=$1`;
   if (year) { params.push(year); sql += ` AND year=$${params.length}`; }

@@ -12,6 +12,7 @@
 | ไฟล์ | เนื้อหา |
 |---|---|
 | [`CLAUDE.md`](./CLAUDE.md) | architecture, schema, convention, กติกาการทำงาน — **แหล่งอ้างอิงหลัก** |
+| [`docs/wiki/`](./docs/wiki/README.md) | แผนที่ทั้งระบบแบบสั้น แยกตามเรื่อง — **เริ่มที่นี่ถ้ายังไม่รู้จักระบบ** |
 | [`WEB_DEV.md`](./WEB_DEV.md) | คู่มือ onboarding — setup, เพิ่ม endpoint/หน้าใหม่, deploy, pitfalls |
 | [`.claude/commands/`](./.claude/commands/) | slash command (`/dev`, `/debug`, `/migrate`, `/schema`, `/test-fn`) |
 | [`docs/agents/`](./docs/agents/) | issue tracker, triage labels, domain docs |
