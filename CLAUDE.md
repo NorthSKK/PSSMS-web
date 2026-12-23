@@ -9,6 +9,8 @@
 
 พัฒนาโดย: ครูน๊อต ศิกษก เดินรีบรัมย์
 
+**แผนที่ทั้งระบบแบบสั้นอยู่ที่ [`docs/wiki/`](docs/wiki/README.md)** — เปิดหน้าของเรื่องที่จะแก้ก่อนไล่โค้ด
+
 ## โมเดลการติดตั้ง — สำคัญต่อทุกการตัดสินใจ
 
 ระบบนี้กำลังทำเป็น**ผลิตภัณฑ์ขายให้โรงเรียนอื่น** ไม่ใช่ระบบของโรงเรียนเดียวอีกต่อไป
@@ -2561,6 +2563,8 @@ test/
 - New endpoint → relevant section + frontend call example
 - Function signature → "Function Signature Convention" examples list
 - Bug fix ที่ behavior เปลี่ยน → conventions / relevant section
+- ทุกข้อข้างบน → หน้าที่เกี่ยวข้องใน `docs/wiki/` ตาม `docs/wiki/rules.md`
+  (`test/wiki.test.js` แดงเมื่อมีไฟล์ใน `functions/` หน้าเว็บ หรือตารางใหม่ที่ wiki ไม่ได้พูดถึง)
 - **Migration → แก้ `db/schema.sql` ให้ตรงกันด้วย** ไม่ใช่แค่เพิ่มไฟล์ใน `db/migrations/`
   (DB ของโรงเรียนใหม่สร้างจาก `schema.sql` ไม่ได้ไล่รัน migration)
 - เพิ่มตารางที่เก็บ **ชื่อคนซ้ำ** (denormalised) → เพิ่มใน `NAME_COPIES` ของ `db/seed-demo.js`
