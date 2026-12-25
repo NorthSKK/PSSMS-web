@@ -324,6 +324,13 @@ function openAiFilePart(file) {
         file_data: `data:application/pdf;base64,${file.buffer.toString('base64')}` }
     : { type: 'input_image', image_url: `data:${file.type.mime};base64,${file.buffer.toString('base64')}` };
 }
+const DEFAULT_SCAN_MODEL = 'gpt-6.1-terra';
+/* gpt-5-mini ปิดถาวร 11 ธ.ค. 2026 (404 model_not_found) แต่เคยเป็นค่าใน .env.example
+   deployment ที่ยังตั้ง PD_AI_MODEL เป็นตัวนี้จึงต้องข้ามไปใช้ตัวแทน ไม่ใช่สแกนพังต่อ */
+function scanModel() {
+  const configured = String(process.env.PD_AI_MODEL || '').trim();
+  return !configured || /^gpt-5-mini(-\d{4}-\d{2}-\d{2})?$/.test(configured) ? DEFAULT_SCAN_MODEL : configured;
+}
 async function scanWithOpenAI(part, user) {
   const apiKey = String(process.env.OPENAI_API_KEY || '').trim();
   if (!apiKey) return null;
@@ -333,7 +340,7 @@ async function scanWithOpenAI(part, user) {
     headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
     signal: AbortSignal.timeout(60000),
     body: JSON.stringify({
-      model: String(process.env.PD_AI_MODEL || 'gpt-5-mini').trim(),
+      model: scanModel(),
       store: false,
       safety_identifier: safeId,
       input: [{ role: 'user', content: [
