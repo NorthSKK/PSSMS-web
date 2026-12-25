@@ -9,7 +9,9 @@ const license = require('../lib/license');
 const { schoolToday } = require('../lib/schoolDate');
 const { isManagement } = require('../lib/permissions');
 
-const TYPES = ['อบรม', 'สัมมนา', 'ประชุม', 'ไปราชการ', 'ศึกษาดูงาน'];
+/* เพิ่มประเภทต้องแก้ 3 ที่ให้ตรงกัน: ที่นี่, CHECK ของ activity_type (migration + schema.sql)
+   และ <option> สองช่องใน src/Page_Professional_Development.html — มีเทสเทียบให้ */
+const TYPES = ['อบรม', 'สัมมนา', 'ประชุม', 'ไปราชการ', 'ศึกษาดูงาน', 'กิจกรรม'];
 const STATUSES = ['ร่าง', 'เสร็จสิ้น', 'ยกเลิก'];
 const MAX_ATTACH_MB = 25;
 const MAX_ATTACHMENTS = 20;
@@ -229,7 +231,7 @@ function scanPrompt() {
     '(พ.ศ. ย่อ ๒ หลัก เช่น ๖๙ = พ.ศ. ๒๕๖๙ = ค.ศ. 2026). ' +
     'ถ้าเอกสารระบุแค่วันที่ไม่ระบุเวลา ให้ตอบเฉพาะวันที่ YYYY-MM-DD ห้ามเติมเวลา 00:00 เอง. ' +
     'จำนวนชั่วโมงให้ใส่เฉพาะเมื่อเอกสารระบุไว้ (เช่น ๑๒ ชั่วโมง) ถ้าไม่ระบุให้เป็น null. ' +
-    'ประเภทต้องเลือกจาก อบรม, สัมมนา, ประชุม, ไปราชการ, ศึกษาดูงาน; สถานะให้เป็น ร่าง.';
+    `ประเภทต้องเลือกจาก ${TYPES.join(', ')}; ใช้ "กิจกรรม" เมื่อไม่เข้าประเภทอื่น; สถานะให้เป็น ร่าง.`;
 }
 
 const THAI_DIGITS = '๐๑๒๓๔๕๖๗๘๙';
