@@ -561,7 +561,7 @@ CREATE INDEX IF NOT EXISTS idx_media_files_key  ON media_files (file_key);
 -- ============================================================
 CREATE TABLE IF NOT EXISTS professional_development_activities (
   id SERIAL PRIMARY KEY, owner_id TEXT NOT NULL, owner_name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL,
-  activity_type TEXT NOT NULL CHECK (activity_type IN ('อบรม','สัมมนา','ประชุม','ไปราชการ','ศึกษาดูงาน')),
+  activity_type TEXT NOT NULL CHECK (activity_type IN ('อบรม','สัมมนา','ประชุม','ไปราชการ','ศึกษาดูงาน','กิจกรรม')),
   starts_at TIMESTAMPTZ NOT NULL, ends_at TIMESTAMPTZ, location TEXT NOT NULL DEFAULT '', organizer TEXT NOT NULL DEFAULT '',
   objective TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '', source_note TEXT NOT NULL DEFAULT '',
   evidence_links JSONB NOT NULL DEFAULT '[]'::jsonb,
