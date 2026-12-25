@@ -274,3 +274,31 @@ test('ข้อความจาก LINE ที่เป็นเลขไท�
     if (previousKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previousKey;
   }
 });
+
+test('scan never requests the retired gpt-5-mini, and still honours other PD_AI_MODEL values', async () => {
+  const previousKey = process.env.OPENAI_API_KEY;
+  const previousModel = process.env.PD_AI_MODEL;
+  const originalFetch = global.fetch;
+  process.env.OPENAI_API_KEY = 'test-key';
+  let model;
+  global.fetch = async (_url, options) => {
+    model = JSON.parse(options.body).model;
+    return { ok: true, json: async () => ({ output_text: JSON.stringify({ title: 'อบรม', startsAt: null, endsAt: null }) }) };
+  };
+  try {
+    const pd = require('../functions/professionalDevelopment');
+    for (const [configured, expected] of [
+      [undefined, 'gpt-6.1-terra'], ['', 'gpt-6.1-terra'],
+      ['gpt-5-mini', 'gpt-6.1-terra'], ['gpt-5-mini-2025-08-07', 'gpt-6.1-terra'],
+      ['gpt-5.4-mini', 'gpt-5.4-mini'],
+    ]) {
+      if (configured === undefined) delete process.env.PD_AI_MODEL; else process.env.PD_AI_MODEL = configured;
+      await pd.scanProfessionalDevelopmentText(['ขอเชิญอบรมครูวันที่ 15 ธันวาคม 2569'], { id: 'teacher1' });
+      assert.equal(model, expected, `PD_AI_MODEL=${configured}`);
+    }
+  } finally {
+    global.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = previousKey;
+    if (previousModel === undefined) delete process.env.PD_AI_MODEL; else process.env.PD_AI_MODEL = previousModel;
+  }
+});
