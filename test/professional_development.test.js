@@ -308,3 +308,21 @@ test('ลิงก์หลักฐานที่ไม่ปลอดภั�
   const { rows } = await query('SELECT count(*)::int n FROM professional_development_activities WHERE title=$1', [title]);
   assert.equal(rows[0].n, 0);
 });
+
+test('ประเภท "กิจกรรม" บันทึกได้ และรายการประเภทในหน้าเว็บตรงกับที่ฐานข้อมูลรับ', async () => {
+  const created = await ok('saveProfessionalDevelopmentActivity', [{
+    title: 'อบรมทดสอบประเภทกิจกรรม', type: 'กิจกรรม', startsAt: '2026-12-25T09:00', status: 'ร่าง',
+  }], 'teacher1');
+  assert.equal((await ok('getProfessionalDevelopmentActivity', [created.id], 'teacher1')).type, 'กิจกรรม');
+  await denied('saveProfessionalDevelopmentActivity', [{ title: 'อบรมทดสอบประเภทผิด', type: 'ไม่มีประเภทนี้', startsAt: '2026-12-25T09:00' }], 'teacher1');
+
+  const { rows } = await query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+    WHERE conname='professional_development_activities_activity_type_check'`);
+  const allowed = [...rows[0].def.matchAll(/'([^']+)'/g)].map(m => m[1]);
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../src/Page_Professional_Development.html'), 'utf8');
+  for (const id of ['pdType', 'pdTypeFilter']) {
+    const select = new RegExp(`<select id="${id}"[^>]*>(.*?)</select>`, 's').exec(html)[1];
+    const options = [...select.matchAll(/<option(?: value="[^"]*")?>([^<]+)</g)].map(m => m[1]).filter(x => x !== 'ทุกประเภท');
+    assert.deepEqual(options, allowed, id);
+  }
+});
