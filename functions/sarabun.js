@@ -15,6 +15,7 @@ const { query } = require('../lib/db');
 const { isManagement, staffOnly } = require('../lib/permissions');
 const storage = require('../lib/storage');
 const { schoolToday } = require('../lib/schoolDate');
+const notifications = require('./notifications');
 
 // 10MB — หนังสือราชการสแกนไม่กี่หน้า หรือรูปถ่ายจากมือถือ ไม่ใช่หนังสือทั้งเล่ม
 const MAX_ATTACH_MB = 10;
@@ -90,6 +91,7 @@ async function _assertOwnsSarabun(user, row, msg) {
 async function saveSarabun([data], user) {
   const d = data || {};
   const requester = await resolveRequester(user, d.requester);
+  let newOwner = true;
   if (d.id) {
     const existing = await query(
       `SELECT requester, requester_id FROM sarabun WHERE id=$1`, [d.id]);
@@ -97,6 +99,11 @@ async function saveSarabun([data], user) {
     // ตรวจกับ "แถวเดิมใน DB" เสมอ ก่อนจะเขียนทับด้วยผู้รับผิดชอบที่เพิ่ง resolve
     await _assertOwnsSarabun(user, existing.rows[0],
       'แก้ไขได้เฉพาะผู้รับผิดชอบเอกสารนี้');
+    // แถวเก่าที่ requester_id ว่างแต่ชื่อเดิมตรงกัน = แค่ปั๊ม id ให้ ไม่ใช่เปลี่ยนคน
+    const old = existing.rows[0];
+    newOwner = old.requester_id
+      ? old.requester_id !== requester.id
+      : String(old.requester || '').trim() !== requester.name.trim();
     await query(
       `UPDATE sarabun SET doc_type=$1,doc_number=$2,subject=$3,requester=$4,
        target_date=$5,status=$6,file_url=$7,year=$8,requester_id=$9 WHERE id=$10`,
@@ -112,6 +119,11 @@ async function saveSarabun([data], user) {
        d.targetDate||null, d.status||'รอดำเนินการ', d.fileURL||'', d.year||'',
        requester.id]
     );
+  }
+  if (newOwner) {
+    await notifications.sarabunAssigned({
+      requesterId: requester.id, docType: d.docType, docNumber: d.docNumber, subject: d.subject,
+    }, user?.id);
   }
   return { status: 'success', message: 'บันทึกสำเร็จ' };
 }
@@ -221,6 +233,7 @@ async function requestSarabunNumber([payload], user) {
 
   const { pool } = require('../lib/db');
   const client = await pool.connect();
+  let result, requester;
   try {
     await client.query('BEGIN');
     // Serialize concurrent requests to prevent duplicate doc numbers
@@ -236,7 +249,7 @@ async function requestSarabunNumber([payload], user) {
     }
 
     const targetDate = (d.targetDate && d.targetDate !== '-') ? d.targetDate : null;
-    const requester = await resolveRequester(user, d.requester);
+    requester = await resolveRequester(user, d.requester);
     const subject = d.subject || '';
 
     const numbers = [];
@@ -252,7 +265,7 @@ async function requestSarabunNumber([payload], user) {
 
     const first = numbers[0];
     const last = numbers[numbers.length - 1];
-    return {
+    result = {
       status: 'success',
       message: amount > 1 ? `บันทึกสำเร็จ ${amount} เลข` : 'บันทึกสำเร็จ',
       // docNumber ต้องคงเป็นเลขเดียวเสมอ — client เก่าเอาไปแสดงตรง ๆ
@@ -267,6 +280,10 @@ async function requestSarabunNumber([payload], user) {
   } finally {
     client.release();
   }
+  await notifications.sarabunAssigned({
+    requesterId: requester.id, docType, docNumber: result.docNumber, subject: d.subject,
+  }, user?.id);
+  return result;
 }
 
 module.exports = {

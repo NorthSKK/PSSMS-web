@@ -32,6 +32,7 @@
 | `media_cards` `media_files` | การ์ดสื่อการสอนและไฟล์ | |
 | `professional_development_activities` `professional_development_participants` `professional_development_attachments` `professional_development_notifications` | พัฒนาวิชาชีพ | |
 | `problem_reports` `problem_report_attachments` | หลักฐานว่าส่งคำแจ้งปัญหาแล้ว | ตัวภาพไม่ได้เก็บที่โรงเรียน |
+| `notifications` | การแจ้งเตือนในแอปของบุคลากร | `user_id` เป็นตัวพิมพ์เล็ก เก็บ 90 วัน |
 | `usage_analytics_daily` | ยอดการใช้งานรวมรายวัน | ไม่มีข้อมูลบุคคล |
 | `maintenance` | แจ้งซ่อม | ยังไม่มีหน้าใช้งาน |
 

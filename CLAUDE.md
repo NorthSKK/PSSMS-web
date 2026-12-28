@@ -504,6 +504,7 @@ cache `clubs_<term>_<year>` ไม่ใช่ `clubs_all`. สร้าง/แ�
 | `calendar_events` | ปฏิทินกิจกรรม |
 | `usage_analytics_daily` | ตัวนับการใช้งานรวมรายวัน ไม่มีชื่อ/รหัสผู้ใช้/นักเรียน/วิชา/ห้อง/คะแนน/IP/path/UA · ส่ง cumulative ไปส่วนกลางด้วย max-upsert |
 | `maintenance` | บำรุงรักษา |
+| `notifications` | การแจ้งเตือนในแอปรายบุคลากร · `user_id` = username ตัวพิมพ์เล็ก ไม่มี FK · เก็บ 90 วัน |
 | `problem_reports` | คำแจ้งปัญหาที่ส่งออกไปหลังบ้านกลาง — เก็บไว้เป็น**หลักฐานการส่ง** ไม่ใช่กล่องข้อความของโรงเรียน · `delivery_status` มีแค่ `pending` / `delivered` |
 
 
@@ -1881,6 +1882,35 @@ image ที่ `pssms-ops` (repo `pssms-site`) สร้างเป็น serv
 - เทส `test/school_archive.test.js` สร้าง Postgres ชั่วคราวด้วย `initdb` (ข้ามเมื่อรันเป็น root
   หรือไม่มี initdb ใน PATH) R2/เว็บโรงเรียนเป็นของปลอม · ส่วนที่ยังไม่มีเทสครอบ: `store.cjs` กับ R2 จริง
 
+### การแจ้งเตือนในแอป — `functions/notifications.js`
+
+แจ้งบุคลากรเมื่อมีเหตุการณ์ที่เกี่ยวกับตัวเอง เก็บในตาราง `notifications` (นักเรียนเรียกไม่ได้)
+
+| RPC | args | คืน |
+|---|---|---|
+| `getNotifications` | ไม่มี | `{unread, items:[{id,kind,title,body,page,read,createdAt}]}` ล่าสุด 30 รายการ · `READONLY_ALLOWED` |
+| `markNotificationsRead` | `(ids)` | ไม่ส่ง/`null` = อ่านทั้งหมด · `[]` = ไม่ทำอะไร |
+
+| `kind` | เกิดจาก | แจ้งใคร → `page` |
+|---|---|---|
+| `leave_request` | `saveLeaveRequest` | Admin/Executive ทุกคนยกเว้นผู้ยื่น → `Page_Leave_Admin` |
+| `leave_result` | อนุมัติ/ปฏิเสธ, `adminCreateLeave` ที่อนุมัติเลย | เจ้าของใบลา → `Page_Leave_Request` |
+| `substitute_assigned` | `assignSubstitute` `saveSubstituteAssignment` `applyAutoAssign` | ครูสอนแทน → `Page_Dashboard_Teacher` |
+| `substitute_cancelled` | ถอด/เปลี่ยนครู, `deleteLeave` (เฉพาะวันนี้เป็นต้นไป), ปิดบัญชีครูเจ้าของคาบ | ครูที่เคยถูกจัด → หน้าเดียวกัน |
+| `sarabun_assigned` | `saveSarabun` `requestSarabunNumber` เมื่อผู้รับผิดชอบเปลี่ยนเป็นคนอื่น | ผู้รับผิดชอบ → `Page_General` |
+
+- ⚠️ **แจ้งเตือนพังต้องไม่ทำให้งานหลักล้ม** — เรียกหลัง commit เท่านั้น และทุกตัวกลืน error แล้ว log
+- ⚠️ **ไม่ใส่เหตุผลการลาในข้อความ** · ไม่แจ้งคนที่เป็นผู้กดเอง · ผลเดิมซ้ำ/ครูคนเดิมไม่แจ้งอีก
+- `user_id` เก็บเป็นตัวพิมพ์เล็ก ทุก query กรองด้วย id จาก JWT · เก็บ 90 วัน (ลบตอนมีแจ้งเตือนใหม่)
+- คาบสอนแทนชี้ไปแดชบอร์ดครู ไม่ใช่หน้าตารางสอนรายสัปดาห์ (หน้านั้นไม่มีคาบสอนแทน)
+  · ผู้รับที่เป็น Admin/Executive ได้ `Page_Substitute_Admin` เพราะเมนูไม่มีแดชบอร์ดครู
+- `title`/`body` มีข้อความที่คนพิมพ์ปน หน้าเว็บต้องใช้ `textContent`
+- หน้าเว็บ: กระดิ่งบนแถบบน (`_nt*` ใน `Scripts_Core.html`, CSS `nt-*`) ดึงใหม่ทุก 60 วิเฉพาะตอนแท็บเปิดอยู่
+  · toast "มีแจ้งเตือนใหม่" ดูจาก **id ที่สูงกว่าเดิม ไม่ใช่ยอด unread** — โหมดอ่านอย่างเดียวบันทึก "อ่านแล้ว" ไม่ได้
+  ยอดจะเด้งกลับทุกนาที · คำตอบของคำขอเก่าหรือของบัญชีก่อนหน้าถูกทิ้งด้วย `_ntState.seq`
+  · `showToast` ใส่ด้วย innerHTML ห้ามส่งข้อความจากแจ้งเตือนเข้าไป · เทส `test/notifications_client.test.js`
+- เพิ่มเหตุการณ์ใหม่: เขียนฟังก์ชันสร้างข้อความในไฟล์นี้ แล้วเรียกหลังงานหลักสำเร็จ · เทส `test/notifications.test.js`
+
 ### แจ้งปัญหา — `functions/problemReports.js`
 
 ครูกดแจ้งปัญหาจากในแอป แล้วคำแจ้งวิ่งไป**หลังบ้านกลางของผู้ขาย** ไม่ได้อยู่ที่โรงเรียน
@@ -2448,6 +2478,8 @@ test/
 ├── import.test.js       นำเข้าครู/นักเรียน/ตารางสอน + ห้าม hardcode ชื่อโรงเรียน
 ├── import_client.test.js  parser ฝั่งหน้าเว็บ + เทียบว่าตัดสินตรงกับ server
 ├── timetable_admin.test.js  แก้/ลบคาบเรียน — ช่องว่างต้องถูกปฏิเสธ ไม่ใช่เขียนทับเงียบ ๆ
+├── notifications.test.js  การแจ้งเตือน — แต่ละเหตุการณ์แจ้งใคร, ไม่แจ้งซ้ำ, พังแล้วงานหลักยังสำเร็จ
+├── notifications_client.test.js  กระดิ่งแจ้งเตือน — toast ไม่ซ้ำ, ทิ้งคำตอบเก่า/ของบัญชีก่อน, หยุดเมื่อไม่มี session
 ├── teacher_transfer.test.js  โอนคาบสอน — โอนเฉพาะเทอม, แบ่งรายคาบ/คาบชน, ล้มทั้งชุด, ปิดบัญชี, กันลบครู
 ├── student_clubs.test.js  ลงทะเบียนชุมนุม + ห้ามมี `<script>` ในไฟล์ Page_*.html
 ├── client_guards.test.js  กติกาฝั่งหน้าเว็บที่ไม่มีอะไรจับตอน build (ตัวเริ่มหน้ามีจริง,

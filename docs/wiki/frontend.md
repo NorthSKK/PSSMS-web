@@ -63,6 +63,12 @@
 สองตัวแรกอยู่ใน `functions/getTeacherDashboardBundle.js` และ `functions/getAdminDashboardBundle.js`
 ตัวของ ผอ. และของนักเรียนอยู่ใน `functions/missing.js`
 
+## กระดิ่งแจ้งเตือน
+
+อยู่บนแถบบนของบุคลากรทุกหน้า (นักเรียนไม่มี) โค้ดคือกลุ่ม `_nt*` ใน `src/Scripts_Core.html`
+ดึงใหม่ตอนล็อกอิน ตอนกดเปิด ตอนกลับมาที่แท็บ และทุก 60 วินาทีขณะแท็บเปิดอยู่
+กดรายการแล้วไปหน้าที่ระบุใน `page` ส่วนเรื่องที่แจ้งและผู้รับอยู่ใน `functions/notifications.js`
+
 ## กติกาเวลาแก้หน้า
 
 - ทุกไฟล์ `Scripts_*.html` อยู่ใน global scope เดียวกัน ชื่อซ้ำจะทับกันเงียบ ๆ
