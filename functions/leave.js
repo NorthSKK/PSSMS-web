@@ -2,13 +2,15 @@ const { query } = require('../lib/db');
 const { isManagement } = require('../lib/permissions');
 const { isHomeroomSubject } = require('../lib/subjectGroup');
 const { MAX_SUBSTITUTE_PER_DAY } = require('./substitutePolicy');
+const { schoolToday } = require('../lib/schoolDate');
+const notifications = require('./notifications');
 
 async function saveLeaveRequest([requestData], user) {
   const r = requestData || {};
   const { rows } = await query(
     `INSERT INTO leave_records(teacher_id,staff_name,type,start_date,end_date,days,reason,status,year)
      VALUES($1,$2,$3,$4,$5,$6,$7,'รอพิจารณา',$8)
-     RETURNING id`,
+     RETURNING id, teacher_id, staff_name, type, start_date::text, end_date::text`,
     [
       String(user?.id || r.teacherId || r.teacher_id || ''),
       r.staffName || r.staff_name || '',
@@ -20,6 +22,7 @@ async function saveLeaveRequest([requestData], user) {
       r.year || '',
     ]
   );
+  await notifications.leaveRequested(rows[0], user?.id);
   return { status: 'success', message: 'ส่งคำขอลาสำเร็จ', id: rows[0].id };
 }
 
@@ -47,7 +50,7 @@ async function adminCreateLeave([data], user) {
   const { rows } = await query(
     `INSERT INTO leave_records(teacher_id,staff_name,type,start_date,end_date,days,reason,status,year,reviewed_by,admin_comment)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-     RETURNING id`,
+     RETURNING id, teacher_id, type, start_date::text, end_date::text, status, admin_comment`,
     [
       uRows[0].username,
       uRows[0].full_name || '',
@@ -62,6 +65,7 @@ async function adminCreateLeave([data], user) {
       d.comment || '',
     ]
   );
+  if (approved) await notifications.leaveReviewed(rows[0], user?.id);
   return {
     status: 'success',
     message: approved ? 'บันทึกการลาสำเร็จ (อนุมัติแล้ว)' : 'บันทึกการลาสำเร็จ (รอพิจารณา)',
@@ -77,11 +81,17 @@ const LEAVE_APPROVED = 'อนุมัติ';
 const LEAVE_REJECTED = 'ปฏิเสธ';
 
 async function _setLeaveStatus(leaveId, status, comment, user) {
-  const { rowCount } = await query(
-    `UPDATE leave_records SET status=$1, reviewed_by=$2, admin_comment=$3 WHERE id=$4`,
+  // old = สถานะก่อนเขียน — กดซ้ำด้วยผลเดิมต้องไม่แจ้งครูซ้ำ
+  const { rows } = await query(
+    `UPDATE leave_records l SET status=$1, reviewed_by=$2, admin_comment=$3
+       FROM (SELECT id, status FROM leave_records WHERE id=$4 FOR UPDATE) old
+      WHERE l.id=old.id
+      RETURNING old.status AS old_status, l.teacher_id, l.type, l.start_date::text, l.end_date::text,
+                l.status, l.admin_comment`,
     [status, String(user?.id || ''), comment || '', leaveId]
   );
-  if (rowCount === 0) throw new Error('ไม่พบใบลานี้');
+  if (!rows.length) throw new Error('ไม่พบใบลานี้');
+  if (rows[0].old_status !== status) await notifications.leaveReviewed(rows[0], user?.id);
   return { status: 'success', message: 'บันทึกสำเร็จ' };
 }
 
@@ -101,7 +111,7 @@ async function saveSubstituteAssignment([assignData], user) {
   const { rows } = await query(
     `INSERT INTO substitute_assignments(leave_id,date,period,day_of_week,original_teacher_id,original_teacher_name,sub_teacher_id,sub_teacher_name,subject_code,subject_name,class,room,status,assigned_by,note)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'จัดแล้ว',$13,$14)
-     RETURNING id`,
+     RETURNING id, sub_teacher_id, date::text AS date, period, subject_code, subject_name, class`,
     [
       a.leaveId || null,
       a.date, a.period || '', a.dayOfWeek || '',
@@ -112,6 +122,7 @@ async function saveSubstituteAssignment([assignData], user) {
       assignedBy, a.note || '',
     ]
   );
+  await notifications.substituteAssigned(rows, user?.id);
   return { status: 'success', message: 'บันทึกการจัดสอนแทนสำเร็จ', id: rows[0].id };
 }
 
@@ -184,29 +195,45 @@ async function _assertSubstituteFree(assignmentId, subTeacherId) {
   }
 }
 
+// ครูที่ถูกจัดไว้ก่อนเขียนทับ (NULL ถ้าคาบยังไม่ได้จัดหรือยกเลิกไปแล้ว) — ใช้แจ้งคนที่ถูกถอดออก
+const OLD_SUB_FROM = `FROM (SELECT id, CASE WHEN status IN ('จัดแล้ว','ยืนยันแล้ว') THEN sub_teacher_id END AS old_sub_teacher_id
+             FROM substitute_assignments`;
+const OLD_SUB_RETURNING = `old.old_sub_teacher_id, s.sub_teacher_id, s.date::text AS date, s.period,
+               s.subject_code, s.subject_name, s.class`;
+
 async function assignSubstitute([assignmentId, subTeacherId, note, /* assignedByName — ignored, JWT user.id used instead */], user) {
   if (!subTeacherId) throw new Error('ยังไม่ได้เลือกครูสอนแทน');
   await _assertSubstituteFree(assignmentId, subTeacherId);
   const { rows } = await query(`SELECT full_name FROM users WHERE username=$1`, [subTeacherId]);
   const subTeacherName = rows[0] ? rows[0].full_name : '';
-  await query(
-    `UPDATE substitute_assignments
+  const { rows: done } = await query(
+    `UPDATE substitute_assignments s
      SET sub_teacher_id=$1, sub_teacher_name=$2, status='จัดแล้ว',
          assigned_by=$3, note=$4, assigned_at=NOW()
-     WHERE id=$5`,
+     ${OLD_SUB_FROM} WHERE id=$5 FOR UPDATE) old
+     WHERE s.id=old.id
+     RETURNING ${OLD_SUB_RETURNING}`,
     [subTeacherId, subTeacherName, String(user?.id || ''), note || '', assignmentId]
   );
+  const s = done[0];
+  if (s && String(s.old_sub_teacher_id || '').toLowerCase() !== String(subTeacherId).toLowerCase()) {
+    await notifications.substituteCancelled([{ ...s, sub_teacher_id: s.old_sub_teacher_id }], user?.id);
+    await notifications.substituteAssigned([s], user?.id);
+  }
   return { status: 'success', message: 'จัดสอนแทนสำเร็จ' };
 }
 
-async function unassignSubstitute([assignmentId]) {
-  await query(
-    `UPDATE substitute_assignments
+async function unassignSubstitute([assignmentId], user) {
+  const { rows } = await query(
+    `UPDATE substitute_assignments s
      SET sub_teacher_id=NULL, sub_teacher_name=NULL, status='รอจัด',
          assigned_by=NULL, note=NULL, assigned_at=NULL
-     WHERE id=$1`,
+     ${OLD_SUB_FROM} WHERE id=$1 FOR UPDATE) old
+     WHERE s.id=old.id
+     RETURNING ${OLD_SUB_RETURNING}`,
     [assignmentId]
   );
+  await notifications.substituteCancelled(rows.map(r => ({ ...r, sub_teacher_id: r.old_sub_teacher_id })), user?.id);
   return { status: 'success', message: 'ยกเลิกการจัดแล้ว' };
 }
 
@@ -252,24 +279,33 @@ async function deleteLeave([leaveId], user) {
   await _assertOwnsLeave(user, leaveId);
   const { pool } = require('../lib/db');
   const client = await pool.connect();
+  let cancelledRows = [];
   try {
     await client.query('BEGIN');
     await client.query(`DELETE FROM substitute_assignments WHERE leave_id=$1 AND status='รอจัด'`, [leaveId]);
-    const { rowCount: cancelled } = await client.query(
-      `UPDATE substitute_assignments SET status='ยกเลิก', leave_id=NULL WHERE leave_id=$1`, [leaveId]
-    );
+    // แถวที่ยกเลิกไปก่อนแล้วไม่ต้องแจ้งซ้ำ จึงต้องรู้สถานะก่อนเขียน
+    ({ rows: cancelledRows } = await client.query(
+      `UPDATE substitute_assignments s SET status='ยกเลิก', leave_id=NULL
+       ${OLD_SUB_FROM} WHERE leave_id=$1 FOR UPDATE) old
+       WHERE s.id=old.id
+       RETURNING ${OLD_SUB_RETURNING}`, [leaveId]
+    ));
     await client.query(`DELETE FROM leave_records WHERE id=$1`, [leaveId]);
     await client.query('COMMIT');
-    return {
-      status: 'success',
-      message: cancelled ? `ลบสำเร็จ (ยกเลิกคาบสอนแทนที่จัดไว้แล้ว ${cancelled} คาบ)` : 'ลบสำเร็จ',
-    };
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   } finally {
     client.release();
   }
+  const cancelled = cancelledRows.length;
+  const today = schoolToday();
+  await notifications.substituteCancelled(
+    cancelledRows.filter(r => r.date >= today).map(r => ({ ...r, sub_teacher_id: r.old_sub_teacher_id })), user?.id);
+  return {
+    status: 'success',
+    message: cancelled ? `ลบสำเร็จ (ยกเลิกคาบสอนแทนที่จัดไว้แล้ว ${cancelled} คาบ)` : 'ลบสำเร็จ',
+  };
 }
 
 async function manualCreateAffected([teacherId, startDate, endDate, leaveId]) {

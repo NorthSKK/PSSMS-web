@@ -90,6 +90,8 @@ const STUDENT_ALLOWED = new Set([
 // บุคลากรทั้งหมด (ครู + Admin + Executive) — กันแค่ "ไม่ใช่นักเรียน"
 const STAFF_ONLY = new Set([
   'getSarabunHistory', 'getSarabunFileTicket', 'getProjectDocuments', 'getProjectFileTicket',
+  // ทุก query กรองด้วย user.id จาก JWT — เห็นและกดอ่านได้เฉพาะของตัวเอง
+  'getNotifications', 'markNotificationsRead',
 ]);
 
 // Personal portfolio ของบุคลากรทุกคน (ครู + Admin + Executive — ผอ./รองก็ไปอบรม)
@@ -163,7 +165,7 @@ const READONLY_ALLOWED = new Set([
     'getProfessionalDevelopmentPeople', 'getProfessionalDevelopmentOptions', 'getProfessionalDevelopmentExport',
     'getProfessionalDevelopmentNotifications', 'getProfessionalDevelopmentCalendar',
     'getTeachersForTimetable', 'getTeacherLoad', 'getTodayAttendanceHistory', 'getTodayMorningSummary',
-    'getTodoList',
+    'getTodoList', 'getNotifications',
     // Reporting a broken system must remain available while the school is in
     // read-only licence mode. It only relays support data; it cannot change
     // school records.
@@ -199,6 +201,7 @@ const mediaCards = require('../functions/mediaCards');
 const savings = require('../functions/savings');
 const problemReports = require('../functions/problemReports');
 const professionalDevelopment = require('../functions/professionalDevelopment');
+const notifications = require('../functions/notifications');
 const usageAnalytics = require('../lib/usageAnalytics');
 
 const handlers = {
@@ -268,7 +271,7 @@ const handlers = {
   importTimetableCSV:              (args) => timetableAdmin.importTimetableCSV(args),
   swapTimetableTeacher:            (args) => timetableAdmin.swapTimetableTeacher(args),
   getTeacherLoad:                  (args) => teacherTransfer.getTeacherLoad(args),
-  transferTeacherLoad:             (args) => teacherTransfer.transferTeacherLoad(args),
+  transferTeacherLoad:             (args, user) => teacherTransfer.transferTeacherLoad(args, user),
   teacherUpdateTimetableRow:       (args, user) => timetableAdmin.teacherUpdateTimetableRow(args, user),
   getHomeroomAssignments:          (args) => timetableAdmin.getHomeroomAssignments(args),
   setHomeroomTeacher:              (args) => timetableAdmin.setHomeroomTeacher(args),
@@ -340,7 +343,7 @@ const handlers = {
   updateLeave:                     (args, user) => leaveWrite.updateLeave(args, user),
   deleteLeave:                     (args, user) => leaveWrite.deleteLeave(args, user),
   assignSubstitute:                (args, user) => leaveWrite.assignSubstitute(args, user),
-  unassignSubstitute:              (args) => leaveWrite.unassignSubstitute(args),
+  unassignSubstitute:              (args, user) => leaveWrite.unassignSubstitute(args, user),
   manualCreateAffected:            (args) => leaveWrite.manualCreateAffected(args),
   saveSubstituteAssignment:        (args, user) => leaveWrite.saveSubstituteAssignment(args, user),
   getAutoAssignPreview:            (args) => substituteAuto.getAutoAssignPreview(args),
@@ -447,6 +450,10 @@ const handlers = {
   deleteMediaFile:                 (args, user) => mediaCards.deleteMediaFile(args, user),
   renameMediaFile:                 (args, user) => mediaCards.renameMediaFile(args, user),
   reorderMediaFiles:               (args, user) => mediaCards.reorderMediaFiles(args, user),
+
+  // การแจ้งเตือนในแอป
+  getNotifications:                (args, user) => notifications.getNotifications(args, user),
+  markNotificationsRead:           (args, user) => notifications.markNotificationsRead(args, user),
 
   // Todo (in-memory)
   // เจ้าของรายการคือคนใน JWT เสมอ รหัสที่หน้าเว็บส่งมาไม่ใช้

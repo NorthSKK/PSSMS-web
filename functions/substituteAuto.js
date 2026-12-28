@@ -12,6 +12,7 @@ const { query } = require('../lib/db');
 const { normalizeKey } = require('../lib/permissions');
 const { subjectPrefixOf, subjectGroupOf, isHomeroomSubject } = require('../lib/subjectGroup');
 const { _assertSubstituteFree } = require('./leave');
+const notifications = require('./notifications');
 const {
   SCORE_WEIGHTS,
   FAIRNESS_WINDOW_DAYS,
@@ -400,16 +401,18 @@ async function _applyOne(assignmentId, subTeacherId, note, user) {
     );
     if (!u.length) throw new Error('ไม่พบครูคนนี้ในระบบ');
 
-    const { rowCount } = await client.query(
+    const { rows: done } = await client.query(
       `UPDATE substitute_assignments
           SET sub_teacher_id=$1, sub_teacher_name=$2, status='จัดแล้ว',
               assigned_by=$3, note=$4, assigned_at=NOW()
-        WHERE id=$5 AND status=$6`,
+        WHERE id=$5 AND status=$6
+        RETURNING sub_teacher_id, date::text AS date, period, subject_code, subject_name, class`,
       [subTeacherId, u[0].full_name || '', String(user?.id || ''), note || '',
        assignmentId, PENDING]
     );
-    if (rowCount === 0) throw new Error('คาบนี้ถูกจัดไปแล้วโดยผู้อื่น กรุณาโหลดหน้าใหม่');
+    if (!done.length) throw new Error('คาบนี้ถูกจัดไปแล้วโดยผู้อื่น กรุณาโหลดหน้าใหม่');
     await client.query('COMMIT');
+    return done[0];
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
@@ -434,14 +437,18 @@ async function applyAutoAssign([picks], user) {
 
   const applied = [];
   const failed = [];
+  const slots = [];
   for (const p of list) {
     try {
-      await _applyOne(String(p.assignmentId), String(p.subTeacherId), p.note, user);
+      slots.push(await _applyOne(String(p.assignmentId), String(p.subTeacherId), p.note, user));
       applied.push(String(p.assignmentId));
     } catch (e) {
       failed.push({ assignmentId: String(p.assignmentId), subTeacherId: String(p.subTeacherId), error: e.message });
     }
   }
+
+  // แจ้งครั้งเดียวต่อครูต่อชุด ไม่ใช่คาบละครั้ง
+  await notifications.substituteAssigned(slots, user?.id);
 
   return {
     status: 'success',
