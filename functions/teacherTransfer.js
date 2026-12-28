@@ -14,6 +14,7 @@ const cache = require('../lib/cache');
 const { isHomeroomManagedSubject } = require('../lib/subjectGroup');
 const { schoolToday } = require('../lib/schoolDate');
 const staffStatus = require('../lib/staffStatus');
+const notifications = require('./notifications');
 
 const HOMEROOM_SQL = `UPPER(TRIM(subject_code)) IN ('HR','-')`;
 
@@ -110,7 +111,7 @@ async function _receiver(client, toId, fromId, names) {
  *          | {kind:'club', clubId, toId} ] }
  * ทั้งชุดอยู่ใน transaction เดียว — ผิดรายการเดียว = ไม่มีอะไรถูกเขียน
  */
-async function transferTeacherLoad([payload]) {
+async function transferTeacherLoad([payload], user) {
   const p = payload || {};
   const fromId = String(p.fromId || '').trim();
   if (!fromId) throw new Error('กรุณาเลือกครูเดิม');
@@ -123,6 +124,7 @@ async function transferTeacherLoad([payload]) {
   const movedIds = [];
   const subs = { reopened: 0, cancelled: 0 };
   let fromName = '';
+  let cancelledSubs = [];
   try {
     await client.query('BEGIN');
     const { rows: fromRows } = await client.query(
@@ -212,8 +214,10 @@ async function transferTeacherLoad([payload]) {
           WHERE original_teacher_id=$1 AND date >= $2::date AND status='รอจัด'`, [fromId, today]);
       const r3 = await client.query(
         `UPDATE substitute_assignments SET status='ยกเลิก'
-          WHERE original_teacher_id=$1 AND date >= $2::date AND status IN ('จัดแล้ว','ยืนยันแล้ว')`,
+          WHERE original_teacher_id=$1 AND date >= $2::date AND status IN ('จัดแล้ว','ยืนยันแล้ว')
+          RETURNING sub_teacher_id, date::text AS date, period, subject_code, subject_name, class`,
         [fromId, today]);
+      cancelledSubs = r3.rows;
       subs.reopened = r1.rowCount;
       subs.cancelled = r2.rowCount + r3.rowCount;
       await client.query(`UPDATE users SET status=$1 WHERE username=$2`, [staffStatus.STAFF_LEFT, fromId]);
@@ -228,6 +232,7 @@ async function transferTeacherLoad([payload]) {
   }
 
   staffStatus.invalidate();
+  await notifications.substituteCancelled(cancelledSubs, user?.id);
   cache.del(`clubs_${t}_${y}`);
   cache.delPrefix('all_users');
   const parts = [];

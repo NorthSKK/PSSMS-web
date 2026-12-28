@@ -670,6 +670,7 @@ function processLogin() {
 
 function logout() {
   if(confirm('ต้องการออกจากระบบใช่หรือไม่?')) {
+    _ntStop();
     _clearSavedSession();
     localStorage.removeItem('pssms_last_page');
     localStorage.removeItem('pssms_last_page_user');
@@ -681,6 +682,184 @@ function logout() {
     document.getElementById('password').value = '';
   }
 }
+
+// ==========================================
+// กระดิ่งแจ้งเตือนของบุคลากร (functions/notifications.js)
+// ข้อความใน title/body มีส่วนที่คนพิมพ์เอง — ใส่ด้วย textContent เท่านั้น
+// ==========================================
+var _NT_POLL_MS = 60000;
+var _NT_ICONS = {
+  leave_request: 'fa-calendar-minus',
+  leave_result: 'fa-clipboard-check',
+  substitute_assigned: 'fa-chalkboard-teacher',
+  substitute_cancelled: 'fa-calendar-times',
+  sarabun_assigned: 'fa-file-alt'
+};
+var _ntState = { userId: null, timer: null, seq: 0, items: null, unread: 0, maxId: 0, error: false };
+
+function _ntBadgeText(n) { return n > 9 ? '9+' : n > 0 ? String(n) : ''; }
+
+function _ntSafePage(page) { return /^Page_[A-Za-z_]+$/.test(String(page || '')) ? String(page) : ''; }
+
+function _ntRelTime(iso, nowMs) {
+  var t = new Date(iso).getTime();
+  if (isNaN(t)) return '';
+  var min = Math.floor((nowMs - t) / 60000);
+  if (min < 1) return 'เมื่อสักครู่';
+  if (min < 60) return min + ' นาทีที่แล้ว';
+  if (min < 1440) return Math.floor(min / 60) + ' ชั่วโมงที่แล้ว';
+  if (min < 10080) return Math.floor(min / 1440) + ' วันที่แล้ว';
+  return new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+}
+
+function _ntMaxId(items) {
+  return items.reduce(function(max, n) { return Math.max(max, Number(n.id) || 0); }, 0);
+}
+
+// มาใหม่ = id สูงกว่าที่เคยเห็น ไม่ใช่ดูจากยอด unread เพราะโหมดอ่านอย่างเดียวบันทึก "อ่านแล้ว" ไม่ได้
+// ยอดจะเด้งกลับทุกนาที แล้วขึ้น toast ซ้ำไม่จบ
+function _ntFreshCount(items, seenMaxId) {
+  return items.filter(function(n) { return !n.read && Number(n.id) > seenMaxId; }).length;
+}
+
+function _ntBellHtml() {
+  return '<div class="dropdown nt-wrap">' +
+    '<button type="button" id="ntBell" class="btn btn-light rounded-circle shadow-sm border theme-toggle nt-bell" ' +
+      'data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="outside" aria-expanded="false" aria-label="แจ้งเตือน">' +
+      '<i class="fas fa-bell text-secondary fa-lg" aria-hidden="true"></i>' +
+      '<span id="ntBadge" class="nt-badge d-none" aria-hidden="true"></span>' +
+    '</button>' +
+    '<div class="dropdown-menu dropdown-menu-end nt-panel" aria-labelledby="ntBell">' +
+      '<div class="nt-head"><span class="nt-heading">แจ้งเตือน</span>' +
+        '<button type="button" id="ntReadAll" class="nt-link d-none" onclick="_ntMarkRead(null)">อ่านทั้งหมด</button></div>' +
+      '<div id="ntList" class="nt-list"></div>' +
+    '</div></div>';
+}
+
+function _ntStop() {
+  if (_ntState.timer) clearInterval(_ntState.timer);
+  _ntState = { userId: null, timer: null, seq: _ntState.seq + 1, items: null, unread: 0, maxId: 0, error: false };
+}
+
+function _ntStart(user) {
+  _ntStop();
+  var bell = document.getElementById('ntBell');
+  if (!bell || !user) return;
+  _ntState.userId = String(user.id);
+  bell.addEventListener('show.bs.dropdown', function() { _ntRender(); _ntLoad(); });
+  _ntState.timer = setInterval(function() { if (!document.hidden) _ntLoad(); }, _NT_POLL_MS);
+  _ntRender();
+  _ntLoad();
+}
+
+function _ntSessionOk() {
+  var user = getSessionUser();
+  return !!(_ntState.userId && user && String(user.id) === _ntState.userId);
+}
+
+function _ntLoad() {
+  if (!_ntState.userId) return;
+  if (!_ntSessionOk()) { _ntStop(); return; }
+  var seq = ++_ntState.seq;
+  // คำตอบเก่า (มีคำขอใหม่กว่า เพิ่งกดอ่าน หรือสลับบัญชีไปแล้ว) ต้องไม่ทับของปัจจุบัน
+  var stale = function() { return seq !== _ntState.seq || !_ntSessionOk(); };
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (stale()) return;
+      var items = (res && res.items) || [];
+      var fresh = _ntState.items ? _ntFreshCount(items, _ntState.maxId) : 0;
+      _ntState.items = items;
+      _ntState.unread = Number(res && res.unread) || 0;
+      _ntState.maxId = Math.max(_ntState.maxId, _ntMaxId(items));
+      _ntState.error = false;
+      _ntRender();
+      if (fresh) showToast('มีแจ้งเตือนใหม่ ' + fresh + ' รายการ', 'info');
+    })
+    .withFailureHandler(function() {
+      if (stale()) return;
+      _ntState.error = true;
+      _ntRender();
+    })
+    .getNotifications();
+}
+
+// ids = null คืออ่านทั้งหมด · เปลี่ยนบนจอทันที ถ้าเซิร์ฟเวอร์ไม่รับ (เช่นโหมดอ่านอย่างเดียว) รอบถัดไปจะได้ค่าจริงเอง
+function _ntMarkRead(ids) {
+  _ntState.seq++;
+  var marked = 0;
+  (_ntState.items || []).forEach(function(n) {
+    if (!n.read && (!ids || ids.indexOf(n.id) !== -1)) { n.read = true; marked++; }
+  });
+  _ntState.unread = ids ? Math.max(0, _ntState.unread - marked) : 0;
+  _ntRender();
+  google.script.run.withSuccessHandler(function() {}).withFailureHandler(function() {}).markNotificationsRead(ids);
+}
+
+function _ntOpen(item) {
+  if (!item.read) _ntMarkRead([item.id]);
+  var bell = document.getElementById('ntBell');
+  if (bell) bootstrap.Dropdown.getOrCreateInstance(bell).hide();
+  var page = _ntSafePage(item.page);
+  if (page) loadPage(page);
+}
+
+function _ntEl(tag, className, text) {
+  var el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function _ntItemEl(item) {
+  var row = _ntEl('button', 'nt-item' + (item.read ? '' : ' nt-unread'));
+  row.type = 'button';
+  var icon = _ntEl('span', 'nt-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.appendChild(_ntEl('i', 'fas ' + (_NT_ICONS[item.kind] || 'fa-bell')));
+  row.appendChild(icon);
+  var text = _ntEl('span', 'nt-text');
+  if (!item.read) text.appendChild(_ntEl('span', 'visually-hidden', 'ยังไม่อ่าน: '));
+  text.appendChild(_ntEl('span', 'nt-title', item.title));
+  if (item.body) text.appendChild(_ntEl('span', 'nt-body', item.body));
+  text.appendChild(_ntEl('span', 'nt-time', _ntRelTime(item.createdAt, Date.now())));
+  row.appendChild(text);
+  if (!item.read) row.appendChild(_ntEl('span', 'nt-dot'));
+  row.addEventListener('click', function() { _ntOpen(item); });
+  return row;
+}
+
+function _ntRender() {
+  var bell = document.getElementById('ntBell');
+  var list = document.getElementById('ntList');
+  if (!bell || !list) return;
+  var unread = _ntState.unread;
+  var badge = document.getElementById('ntBadge');
+  badge.textContent = _ntBadgeText(unread);
+  badge.classList.toggle('d-none', !unread);
+  bell.setAttribute('aria-label', unread ? 'แจ้งเตือน ยังไม่อ่าน ' + unread + ' รายการ' : 'แจ้งเตือน');
+  document.getElementById('ntReadAll').classList.toggle('d-none', !unread);
+
+  list.textContent = '';
+  if (_ntState.items && _ntState.items.length) {
+    _ntState.items.forEach(function(item) { list.appendChild(_ntItemEl(item)); });
+    return;
+  }
+  var box = _ntEl('div', 'nt-empty');
+  if (_ntState.items) {
+    box.textContent = 'ยังไม่มีแจ้งเตือน';
+  } else if (_ntState.error) {
+    box.appendChild(_ntEl('div', '', 'โหลดแจ้งเตือนไม่สำเร็จ'));
+    var retry = _ntEl('button', 'nt-link', 'ลองใหม่');
+    retry.type = 'button';
+    retry.addEventListener('click', function() { _ntState.error = false; _ntRender(); _ntLoad(); });
+    box.appendChild(retry);
+  } else {
+    box.textContent = 'กำลังโหลด…';
+  }
+  list.appendChild(box);
+}
+
+document.addEventListener('visibilitychange', function() { if (!document.hidden) _ntLoad(); });
 
 // ==========================================
 // แจ้งปัญหาการใช้งาน — ส่งให้หลังบ้าน PSSMS กลาง
@@ -936,6 +1115,7 @@ function _renderAppWithConfig(user, systemConfig) {
 
   document.getElementById('user-display').innerHTML = `
   <div class="d-flex align-items-center justify-content-end gap-3">
+    ${String(user.role).toUpperCase() === 'STUDENT' ? '' : _ntBellHtml()}
     <button class="btn btn-light rounded-circle shadow-sm border theme-toggle" aria-label="สลับโหมดสว่างและมืด" style="width: 40px; height: 40px; transition: all 0.3s;" onclick="toggleDarkMode()">
       <i id="darkModeIcon" class="fas ${themeIcon} fa-lg"></i>
     </button>
@@ -949,6 +1129,7 @@ function _renderAppWithConfig(user, systemConfig) {
   </div>`;
 
   if (showTermBadge) renderTermBadge(user);
+  _ntStart(user);
   checkLicenseBanner();
   _refreshSidebarAppVersion();
   

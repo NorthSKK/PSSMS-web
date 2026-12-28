@@ -23,6 +23,7 @@ GitHub Actions รันสองเขตเวลาทุก PR (`.github/wor
 | คะแนนและเกรด | `test/scores.test.js` `test/final_grades.test.js` `test/risk_watch.test.js` |
 | ตารางสอนและโอนคาบ | `test/timetable_admin.test.js` `test/teacher_transfer.test.js` |
 | สอนแทน | `test/substituteAuto.test.js` `test/substitute_timetable.test.js` |
+| แจ้งเตือนในแอป | `test/notifications.test.js` |
 | นำเข้าไฟล์ | `test/import.test.js` `test/import_client.test.js` |
 | เลขที่และรายชื่อ | `test/student_numbers.test.js` `test/student_roster.test.js` |
 | ไฟล์และสื่อ | `test/media_cards.test.js` `test/media_upload.test.js` `test/storage.test.js` |
